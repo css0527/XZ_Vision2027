@@ -23,21 +23,31 @@ ament_auto_find_build_dependencies()
 ## Build ##
 ###########
 
-ament_auto_add_library(${PROJECT_NAME} SHARED
-DIRECTORY src
-)
+if(auto_aim_interfaces_FOUND)
+  set(virtual_only_default OFF)
+else()
+  set(virtual_only_default ON)
+endif()
+option(RM_SERIAL_VIRTUAL_ONLY "Build only the simulated telemetry component" ${virtual_only_default})
+
+if(RM_SERIAL_VIRTUAL_ONLY)
+  message(STATUS "rm_serial_driver: virtual telemetry only (no UART or mode services)")
+  ament_auto_add_library(${PROJECT_NAME} SHARED src/virtual_serial_node.cpp)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE RM_SERIAL_VIRTUAL_ONLY)
+else()
+  find_package(auto_aim_interfaces REQUIRED)
+  ament_auto_add_library(${PROJECT_NAME} SHARED DIRECTORY src)
+  rclcpp_components_register_node(${PROJECT_NAME}
+    PLUGIN fyt::serial_driver::SerialDriverNode
+    EXECUTABLE ${PROJECT_NAME}_node
+  )
+  target_include_directories(${PROJECT_NAME}_node PUBLIC include)
+endif()
 
 rclcpp_components_register_node(${PROJECT_NAME}
-  PLUGIN qd::serial_driver::SerialDriverNode
-  EXECUTABLE ${PROJECT_NAME}_node
-)
-
-rclcpp_components_register_node(${PROJECT_NAME}
-  PLUGIN qd::serial_driver::VirtualSerialNode
+  PLUGIN fyt::serial_driver::VirtualSerialNode
   EXECUTABLE virtual_serial_node
 )
-
-target_include_directories(${PROJECT_NAME}_node PUBLIC include)
 
 #############
 ## Testing ##
@@ -51,10 +61,15 @@ if(BUILD_TESTING)
     ament_cmake_cpplint
   )
   ament_lint_auto_find_test_dependencies()
-  find_package(ament_cmake_gtest)
-
-  ament_add_gtest(test_fixed_packet_tool test/test_fixed_packet_tool.cpp)
-  target_link_libraries(test_fixed_packet_tool ${PROJECT_NAME})
+  if(RM_SERIAL_VIRTUAL_ONLY)
+    find_package(ament_cmake_pytest REQUIRED)
+    ament_add_pytest_test(virtual_telemetry test/test_virtual_telemetry.py TIMEOUT 30
+      ENV "SERIAL_TEST_PREFIX=${CMAKE_INSTALL_PREFIX}")
+  else()
+    find_package(ament_cmake_gtest REQUIRED)
+    ament_add_gtest(test_fixed_packet_tool test/test_fixed_packet_tool.cpp)
+    target_link_libraries(test_fixed_packet_tool ${PROJECT_NAME})
+  endif()
 endif()
 
 #############

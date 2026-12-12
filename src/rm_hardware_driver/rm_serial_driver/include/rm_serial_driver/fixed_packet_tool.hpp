@@ -32,7 +32,7 @@
 #include "rm_serial_driver/transporter_interface.hpp"
 #include "rm_utils/logger/log.hpp"
 
-namespace qd::serial_driver {
+namespace fyt::serial_driver {
 
 template <int capacity = 16>
 class FixedPacketTool {
@@ -44,7 +44,7 @@ public:
     if (!transporter) {
       throw std::invalid_argument("transporter is nullptr");
     }
-    FYT_REGISTER_LOGGER("serial_driver", "qd2026-log", INFO);
+    FYT_REGISTER_LOGGER("serial_driver", "~/fyt2024-log", INFO);
   }
 
   ~FixedPacketTool() { enbaleRealtimeSend(false); }
@@ -54,11 +54,12 @@ public:
   void enbaleDataPrint(bool enable) { use_data_print_ = enable; }
   bool sendPacket(const FixedPacket<capacity> &packet);
   bool recvPacket(FixedPacket<capacity> &packet);
-
+  bool recvSysPacket(FixedPacket<capacity> &packet);
   std::string getErrorMessage() { return transporter_->errorMessage(); }
 
 private:
   bool checkPacket(uint8_t *tmp_buffer, int recv_len);
+  bool checkSysPacket(uint8_t *buffer, int recv_len);
   bool simpleSendPacket(const FixedPacket<capacity> &packet);
 
 private:
@@ -73,16 +74,17 @@ private:
   std::mutex realtime_send_mut_;
   std::unique_ptr<std::thread> realtime_send_thread_;
   std::queue<FixedPacket<capacity>> realtime_packets_;
+
 };
 
 template <int capacity>
 bool FixedPacketTool<capacity>::checkPacket(uint8_t *buffer, int recv_len) {
-  // 检查长度
+  // 接收检查长度
   if (recv_len != capacity) {
     return false;
   }
   // 检查帧头，帧尾,
-  if ((buffer[0] != 0xff) || (buffer[capacity - 1] != 0x0d)) {
+ if ((buffer[0] != 0x78) || (buffer[capacity - 1] != 0x88)) {
     return false;
   }
   // TODO(gezp): 检查check_byte(buffer[capacity-2]),可采用异或校验(BCC)
@@ -152,9 +154,9 @@ bool FixedPacketTool<capacity>::recvPacket(FixedPacket<capacity> &packet) {
   if (recv_len > 0) {
     // print data
     if (use_data_print_) {
+      // std::cout <<"byte_len:  "  << recv_len << "\n";
       for (int i = 0; i < recv_len; i++) {
         std::cout << std::hex << static_cast<int>(tmp_buffer_[i]) << " ";
-        // std::cout << static_cast<int>(tmp_buffer_[i]) << " ";
       }
       std::cout << "\n";
     }
@@ -165,7 +167,7 @@ bool FixedPacketTool<capacity>::recvPacket(FixedPacket<capacity> &packet) {
       return true;
     } else {
       // 如果是断帧，拼接缓存，并遍历校验，获得合法数据
-      FYT_INFO("serial_driver", "checkPacket() failed, check if it is a broken frame");
+       //FYT_INFO("serial_driver", "checkPacket() failed, check if it is a broken frame");
       if (recv_buf_len_ + recv_len > capacity * 2) {
         recv_buf_len_ = 0;
       }
@@ -186,11 +188,11 @@ bool FixedPacketTool<capacity>::recvPacket(FixedPacket<capacity> &packet) {
         }
       }
       // 表明断帧，或错误帧。
-      FYT_WARN("serial_driver",
-               "checkPacket() failed with recv_len:{}, frame head:{}, frame end:{}",
-               recv_len,
-               tmp_buffer_[0],
-               tmp_buffer_[recv_len - 1]);
+      // FYT_WARN("serial_driver",
+      //          "checkPacket() failed with recv_len:{}, frame head:{}, frame end:{}",
+      //          recv_len,
+      //          tmp_buffer_[0],
+      //          tmp_buffer_[recv_len - 1]);
       return false;
     }
   } else {
@@ -203,10 +205,11 @@ bool FixedPacketTool<capacity>::recvPacket(FixedPacket<capacity> &packet) {
   }
 }
 
+
 using FixedPacketTool16 = FixedPacketTool<16>;
 using FixedPacketTool32 = FixedPacketTool<32>;
 using FixedPacketTool64 = FixedPacketTool<64>;
 
-}  // namespace qd::serial_driver
+}  // namespace fyt::serial_driver
 
 #endif  // SERIAL_DRIVER_FIXED_PACKET_TOOL_HPP_

@@ -29,210 +29,175 @@
 #include "rm_utils/logger/log.hpp"
 #include "rm_utils/math/utils.hpp"
 
-namespace qd::serial_driver {
-SerialDriverNode::SerialDriverNode(const rclcpp::NodeOptions& options):
-    Node("serial_driver", options),
-    state_machine_(qd::utils::VisionStateMachine::getInstance()) {
-    FYT_REGISTER_LOGGER("serial_driver", "qd2026-log", INFO);
+namespace fyt::serial_driver {
+SerialDriverNode::SerialDriverNode(const rclcpp::NodeOptions &options)
+: Node("serial_driver", options) {
+  FYT_REGISTER_LOGGER("serial_driver", "~/fyt2024-log", INFO);
 
-    // Task thread
-    listen_thread_ = std::make_unique<std::thread>(&SerialDriverNode::listenLoop, this);
+  // Task thread
+  listen_thread_ = std::make_unique<std::thread>(&SerialDriverNode::listenLoop, this);
 }
 
 void SerialDriverNode::init() {
-    FYT_INFO("serial_driver", "Initializing SerialDriverNode!");
-    // Init
-    target_frame_ = this->declare_parameter("target_frame", "odom");
-    child_frame_id_ = this->declare_parameter("child_frame_id", "gimbal_link");
-    std::string port_name = this->declare_parameter("port_name", "/dev/ttyUSB0");
-    std::string protocol_type = this->declare_parameter("protocol", "infantry");
-    bool enable_data_print = this->declare_parameter("enable_data_print", false);
-    int baud_rate = this->declare_parameter("baud_rate", 115200);
-    // Create Protocol
-    protocol_ =
-        ProtocolFactory::createProtocol(protocol_type, port_name, baud_rate, enable_data_print);
-    if (protocol_ == nullptr) {
-        FYT_FATAL("serial_driver", "Failed to create protocol with type: {}", protocol_type);
-        rclcpp::shutdown();
-        return;
-    }
-    FYT_INFO(
-        "serial_driver",
-        "Protocol has been created with type: {}, port: {}",
-        protocol_type,
-        port_name
-    );
+  FYT_INFO("serial_driver", "Initializing SerialDriverNode!");
+  // Init
+  target_frame_ = this->declare_parameter("target_frame", "gimbal");
+  std::string port_name = this->declare_parameter("port_name", "/dev/ttyUSB0");
+  std::string protocol_type = this->declare_parameter("protocol", "sentry");
+  bool enable_data_print = this->declare_parameter("enable_data_print", false);
+  // Create Protocol
+  protocol_ = ProtocolFactory::createProtocol(protocol_type, port_name, enable_data_print);
+  if (protocol_ == nullptr) {
+    FYT_FATAL("serial_driver", "Failed to create protocol with type: {}", protocol_type);
+    rclcpp::shutdown();
+    return;
+  }
+  FYT_INFO(
+    "serial_driver", "Protocol has been created with type: {}, port: {}", protocol_type, port_name);
 
-    // Subscriptions
-    subscriptions_ = protocol_->getSubscriptions(this->shared_from_this());
-    for (auto sub: subscriptions_) {
-        FYT_INFO("serial_driver", "Subscribe to topic: {}", sub->get_topic_name());
-    }
-    // Publisher
-    serial_receive_data_pub_ = this->create_publisher<rm_interfaces::msg::SerialReceiveData>(
-        "serial/receive",
-        rclcpp::SensorDataQoS()
-    );
+  // Subscriptions
+  subscriptions_ = protocol_->getSubscriptions(this->shared_from_this());
+  for (auto sub : subscriptions_) {
+    FYT_INFO("serial_driver", "Subscribe to topic: {}", sub->get_topic_name());
+  }
+  // Publisher
+  serial_receive_data_pub_ = this->create_publisher<auto_aim_interfaces::msg::SerialReceiveData>(
+    "serial/receive", rclcpp::SensorDataQoS());
+  serial_receive_system_data_pub_ = this->create_publisher<rm_interfaces::msg::GameState>(
+    "/game_state", rclcpp::QoS(10));
+  // TF broadcaster
+  timestamp_offset_ = this->declare_parameter("timestamp_offset", 0.0);
+  tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
 
-    // TF broadcaster
-    timestamp_offset_ = this->declare_parameter("timestamp_offset", 0.0);
-    tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
+  // Param client
+  for (auto client : protocol_->getClients(this->shared_from_this())) {
+    std::string name = client->get_service_name();
+    set_mode_clients_.emplace(name, client);
+    FYT_INFO("serial_driver", "Create client for service: {}", name);
+  }
 
-    // Param client
-    for (auto client: protocol_->getClients(this->shared_from_this())) {
-        std::string name = client->get_service_name();
-        set_mode_clients_.emplace(name, client);
-        FYT_INFO("serial_driver", "Create client for service: {}", name);
-    }
+  // Heartbeat
+  heartbeat_ = HeartBeatPublisher::create(this);
 
-    // Heartbeat
-    heartbeat_ = HeartBeatPublisher::create(this);
-
-    FYT_INFO("serial_driver", "SerialDriverNode has been initialized!");
+  FYT_INFO("serial_driver", "SerialDriverNode has been initialized!");
 }
 
 SerialDriverNode::~SerialDriverNode() {
-    FYT_INFO("serial_driver", "Destroy SerialDriverNode!");
-    rclcpp::shutdown();
-    if (listen_thread_ != nullptr) {
-        listen_thread_->join();
-    }
+  FYT_INFO("serial_driver", "Destroy SerialDriverNode!");
+  rclcpp::shutdown();
+  if (listen_thread_ != nullptr) {
+    listen_thread_->join();
+  }
 }
 
 void SerialDriverNode::listenLoop() {
-    if (protocol_ == nullptr) {
-        // Lazy init because shared_from_this() is not available in constructor
-        init();
-    }
-
-    while (rclcpp::ok()) {
-        rm_interfaces::msg::SerialReceiveData receive_data;
-        if (protocol_->receive(receive_data)) {
-            // 获取当前 PC 时间和 MCU 时间（转换为秒）
-            rclcpp::Time pc_now = this->now();
-            rclcpp::Time real_gimbal_time = pc_now; // 默认使用 PC 时间，后续会通过 PLL 同步调整
-            /*             double mcu_time_sec = receive_data.mcu_timestamp / 1000.0; // 假设下位机发来的是毫秒
-
-            // 计算当前包的时间偏移量 (Offset)
-            double current_offset = pc_now.seconds() - mcu_time_sec;
-
-            // 滑动窗口寻找最小偏移量（过滤掉 USB 延迟峰值）
-            offset_window_.push_back(current_offset);
-            if (offset_window_.size() > 100) { // 维持约 1 秒的窗口 (假设 100Hz)
-                offset_window_.pop_front();
-            }
-            double min_offset = *std::min_element(offset_window_.begin(), offset_window_.end());
-
-            // 计算无抖动的真实云台采样时间
-            rclcpp::Time real_gimbal_time(( mcu_time_sec + min_offset) * 1e9, pc_now.get_clock_type()); // 转换为纳秒构造 rclcpp::Time
- */
-            // 扔进 PLL 滤波器，获得剃除了所有调度毛刺的完美绝对时间
-            if (receive_data.mcu_timestamp > 0) {
-                double sync_time_sec =
-                    time_sync_.sync(receive_data.mcu_timestamp, pc_now.seconds(), false);
-
-                // 将 double 秒级时间无损转换为 rclcpp::Time (通过纳秒构造)
-                real_gimbal_time = rclcpp::Time(
-                    static_cast<int64_t>(sync_time_sec * 1e9),
-                    pc_now.get_clock_type()
-                );
-
-                timestamp_offset_ = this->get_parameter("timestamp_offset").as_double();
-                real_gimbal_time += rclcpp::Duration::from_seconds(timestamp_offset_);
-            }
-
-            FYT_DEBUG(
-                "serial_driver",
-                " Serial communication delay: {:.2f} ms",
-                (pc_now - real_gimbal_time).seconds() * 1e3
-            );
-
-            receive_data.header.stamp = real_gimbal_time;
-            receive_data.header.frame_id = target_frame_;
-
-            state_machine_.setVisionMode(
-                static_cast<VisionMode>(receive_data.mode)
-            ); // 状态机设置识别模式
-            for (auto& [service_name, client]: set_mode_clients_) {
-                if (client.mode.load() != receive_data.mode && !client.on_waiting.load()) {
-                    setMode(client, receive_data.mode);
-                }
-            }
-
-            geometry_msgs::msg::TransformStamped t;
-            t.header.stamp = real_gimbal_time;
-            t.header.frame_id = target_frame_;
-            t.child_frame_id = child_frame_id_;
-            auto roll = receive_data.roll * M_PI / 180.0;
-            auto pitch = -receive_data.pitch * M_PI / 180.0;
-            auto yaw = receive_data.yaw * M_PI / 180.0;
-            tf2::Quaternion q;
-            q.setRPY(roll, pitch, yaw);
-            t.transform.rotation = tf2::toMsg(q);
-            tf_broadcaster_->sendTransform(t);
-
-            // odom_rectify: 转了roll角后的坐标系
-            Eigen::Quaterniond q_eigen(q.w(), q.x(), q.y(), q.z());
-            Eigen::Vector3d rpy = utils::getRPY(q_eigen.toRotationMatrix());
-            q.setRPY(rpy[0], 0, 0);
-            t.header.frame_id = target_frame_;
-            t.child_frame_id = target_frame_ + "_rectify";
-            tf_broadcaster_->sendTransform(t);
-
-            serial_receive_data_pub_->publish(
-                std::make_unique<rm_interfaces::msg::SerialReceiveData>(std::move(receive_data))
-            );
-
-            heartbeat_->publish();
-        } else {
-            auto error_message = protocol_->getErrorMessage();
-            error_message = error_message.empty() ? "unknown" : error_message;
-            FYT_WARN("serial_driver", "Failed to reveive packet! error message :{}", error_message);
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  if (protocol_ == nullptr) {
+    // Lazy init because shared_from_this() is not available in constructor
+    init();
+  }
+  rm_interfaces::msg::GameState receive_system_data;
+  auto_aim_interfaces::msg::SerialReceiveData receive_data;
+  // rm_interfaces::msg::GameState game_state;
+  while (rclcpp::ok()) {
+    if (protocol_->receive(receive_data)) {
+      receive_data.header.stamp = this->now() + rclcpp::Duration::from_seconds(timestamp_offset_);
+      receive_data.header.frame_id = target_frame_;
+      serial_receive_data_pub_->publish(receive_data);
+      // 逐字段复制
+      receive_system_data.current_hp = receive_data.gamestate.current_hp;
+      receive_system_data.game_progress = receive_data.gamestate.game_progress;
+      receive_system_data.stage_remain_time = receive_data.gamestate.stage_remain_time;
+      receive_system_data.armor_id = receive_data.gamestate.armor_id;
+      receive_system_data.hurt_type = receive_data.gamestate.hurt_type;
+      receive_system_data.my_outpost_hp = receive_data.gamestate.my_outpost_hp;
+      receive_system_data.enemy_outpost_hp = receive_data.gamestate.enemy_outpost_hp;
+      receive_system_data.my_base_hp = receive_data.gamestate.my_base_hp;
+      receive_system_data.enemy_base_hp = receive_data.gamestate.enemy_base_hp;
+      receive_system_data.projectile_allowance_17mm = receive_data.gamestate.projectile_allowance_17mm;
+      receive_system_data.enemy_outpost_occupied = receive_data.gamestate.enemy_outpost_occupied;
+      serial_receive_system_data_pub_->publish(receive_system_data);
+      for (auto &[service_name, client] : set_mode_clients_) {
+        if (client.mode.load() != receive_data.mode && !client.on_waiting.load()) {
+          setMode(client, receive_data.mode);
         }
+      }
+
+      geometry_msgs::msg::TransformStamped t;
+      timestamp_offset_ = this->get_parameter("timestamp_offset").as_double();
+      t.header.stamp = this->now() + rclcpp::Duration::from_seconds(timestamp_offset_);
+      t.header.frame_id = target_frame_;
+      t.child_frame_id = "gimbal_link";
+      auto roll = receive_data.roll * M_PI / 180.0;
+      auto pitch = -receive_data.pitch * M_PI / 180.0;
+      auto yaw = receive_data.yaw * M_PI / 180.0;
+      tf2::Quaternion q;
+      q.setRPY(roll, pitch, yaw);
+      t.transform.rotation = tf2::toMsg(q);
+      tf_broadcaster_->sendTransform(t);
+
+      // odom_rectify: 转了roll角后的坐标系
+      Eigen::Quaterniond q_eigen(q.w(), q.x(), q.y(), q.z());
+      Eigen::Vector3d rpy = utils::getRPY(q_eigen.toRotationMatrix());
+      q.setRPY(rpy[0], 0, 0);
+      t.header.frame_id = target_frame_;
+      t.child_frame_id = target_frame_ + "_rectify";
+      tf_broadcaster_->sendTransform(t);
+    } 
+    else {
+      auto error_message = protocol_->getErrorMessage();
+      error_message = error_message.empty() ? "unknown" : error_message;
+      // FYT_WARN("serial_driver", "Failed to reveive packet! error message :{}", error_message);
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
+
+    // if (protocol_->receiveSys(receive_system_data))
+    // {
+    //  serial_receive_system_data_pub_->publish(receive_system_data);
+    // }
+    // else {
+    //   auto error_message = protocol_->getErrorMessage();
+    //   error_message = error_message.empty() ? "unknown" : error_message;
+    //   FYT_WARN("serial_driver", "Failed to reveive sentry_sys packet! error message :{}", error_message);
+    //   std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    // }
+  }
 }
 
-void SerialDriverNode::setMode(SetModeClient& client, const uint8_t mode) {
-    using namespace std::chrono_literals;
+void SerialDriverNode::setMode(SetModeClient &client, const uint8_t mode) {
+  using namespace std::chrono_literals;
 
-    std::string service_name = client.ptr->get_service_name();
-    // Wait for service
-    while (!client.ptr->wait_for_service(1s)) {
-        if (!rclcpp::ok()) {
-            FYT_ERROR(
-                "serial_driver",
-                "Interrupted while waiting for the service {}. Exiting.",
-                service_name
-            );
-            return;
-        }
-        FYT_INFO("serial_driver", "Service {} not available, waiting again...", service_name);
+  std::string service_name = client.ptr->get_service_name();
+  // Wait for service
+  while (!client.ptr->wait_for_service(1s)) {
+    if (!rclcpp::ok()) {
+      FYT_ERROR(
+        "serial_driver", "Interrupted while waiting for the service {}. Exiting.", service_name);
+      return;
     }
-    if (!client.ptr->service_is_ready()) {
-        FYT_WARN("serial_driver", "Service: {} is not available!", service_name);
-        return;
-    }
-    // Send request
-    auto req = std::make_shared<rm_interfaces::srv::SetMode::Request>();
-    req->mode = mode;
+    FYT_INFO("serial_driver", "Service {} not available, waiting again...", service_name);
+  }
+  if (!client.ptr->service_is_ready()) {
+    FYT_WARN("serial_driver", "Service: {} is not available!", service_name);
+    return;
+  }
+  // Send request
+  auto req = std::make_shared<auto_aim_interfaces::srv::SetMode::Request>();
+  req->mode = mode;
 
-    client.on_waiting.store(true);
-    auto result = client.ptr->async_send_request(
-        req,
-        [mode, &client](rclcpp::Client<rm_interfaces::srv::SetMode>::SharedFuture result) {
-            client.on_waiting.store(false);
-            if (result.get()->success) {
-                client.mode.store(mode);
-            }
-        }
-    );
+  client.on_waiting.store(true);
+  auto result = client.ptr->async_send_request(
+    req, [mode, &client](rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedFuture result) {
+      client.on_waiting.store(false);
+      if (result.get()->success) {
+        client.mode.store(mode);
+      }
+    });
 }
 
-} // namespace qd::serial_driver
+}  // namespace fyt::serial_driver
 
 #include "rclcpp_components/register_node_macro.hpp"
 // Register the component with class_loader.
 // This acts as a sort of entry point, allowing the component to be discoverable when its library
 // is being loaded into a running process.
-RCLCPP_COMPONENTS_REGISTER_NODE(qd::serial_driver::SerialDriverNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(fyt::serial_driver::SerialDriverNode)

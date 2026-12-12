@@ -36,7 +36,7 @@
     - "rm_interfaces/msg/Armors"
     - "visualization_msgs/msg/MarkerArray"
     # serial
-    - "rm_interfaces/msg/SerialReceiveData"
+    - "auto_aim_interfaces/msg/SerialReceiveData"  # 物理串口；虚拟和回放由 bringup 覆盖
     # armor solver
     - "rm_interfaces/msg/GimbalCmd"
     - "rm_interfaces/msg/Target"

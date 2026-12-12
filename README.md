@@ -33,6 +33,10 @@
 └── rm_auto_replay (自动播放录包)
 ```
 
+视觉串口统一使用 `src/rm_hardware_driver/rm_serial_driver` 包，协议以
+[infantry_protocol.cpp](src/rm_hardware_driver/infantry_protocol.cpp) 为准。
+实际编译的文件、遥测消息类型和录包核对方式见[串口遥测对接](src/rm_hardware_driver/rm_serial_driver/串口遥测对接.md)。
+
 ## 二、环境配置
 
 ```bash

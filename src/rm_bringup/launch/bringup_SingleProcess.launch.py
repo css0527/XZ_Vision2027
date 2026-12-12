@@ -108,7 +108,7 @@ def generate_launch_description():
         if launch_params.get('virtual_serial', False):
             composable_nodes.append(ComposableNode(
                 package='rm_serial_driver',
-                plugin='qd::serial_driver::VirtualSerialNode',
+                plugin='fyt::serial_driver::VirtualSerialNode',
                 name='virtual_serial',
                 namespace=node_namespace,
                 parameters=[get_params('virtual_serial'),
@@ -201,12 +201,15 @@ def generate_launch_description():
     if launch_params.get('auto_record', False):
         auto_record_params = os.path.join(
             get_package_share_directory('rm_auto_record'), 'config', 'node_params.yaml')
+        recorder_parameters = [auto_record_params]
+        if launch_params['replay'] or launch_params.get('virtual_serial', False):
+            recorder_parameters.append({'serial_receive_type': 'rm_interfaces/msg/SerialReceiveData'})
         composable_nodes.append(ComposableNode(
             package='rm_auto_record',
             plugin='rm_auto_record::RecordNode',
             name='rm_auto_record',
             namespace=node_namespace,
-            parameters=[auto_record_params],
+            parameters=recorder_parameters,
             extra_arguments=[{'use_intra_process_comms': True}]
         ))
 

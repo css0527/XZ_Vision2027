@@ -28,17 +28,16 @@
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 // project
 #include "rm_utils/heartbeat.hpp"
-#include "rm_interfaces/msg/gimbal_cmd.hpp"
-#include "rm_interfaces/msg/serial_receive_data.hpp"
-#include "rm_interfaces/srv/set_mode.hpp"
+#include "auto_aim_interfaces/msg/gimbal_cmd.hpp"
+#include "auto_aim_interfaces/msg/serial_receive_data.hpp"
+
+#include "auto_aim_interfaces/srv/set_mode.hpp"
 #include "rm_serial_driver/fixed_packet_tool.hpp"
 #include "rm_serial_driver/protocol.hpp"
 #include "rm_serial_driver/protocol_factory.hpp"
 #include "rm_serial_driver/transporter_interface.hpp"
-#include "rm_utils/vision_state_machine.hpp"
-#include "rm_utils/time_synchronizer.hpp"
-
-namespace qd::serial_driver {
+#include "rm_serial_driver/protocol/sentry_protocol.hpp"
+namespace fyt::serial_driver {
 
 // Node wrapper for SerialDriver
 // Implementing secondary development through the Protocol class
@@ -54,10 +53,10 @@ public:
 
   // Param client to set detect_color
   struct SetModeClient {
-    SetModeClient(rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr p) : ptr(p) {}
+    SetModeClient(rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr p) : ptr(p) {}
     std::atomic<bool> on_waiting = false;
     std::atomic<int> mode = 0;
-    rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr ptr;
+    rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr ptr;
   };
   std::unordered_map<std::string, SetModeClient> set_mode_clients_;
   void setMode(SetModeClient &client, const uint8_t mode);
@@ -71,24 +70,18 @@ private:
   std::unique_ptr<protocol::Protocol> protocol_;
 
   std::string target_frame_;
-  std::string child_frame_id_;
+
   // Subscriptions
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
   // Publisher
-  rclcpp::Publisher<rm_interfaces::msg::SerialReceiveData>::SharedPtr serial_receive_data_pub_;
-
+  rclcpp::Publisher<auto_aim_interfaces::msg::SerialReceiveData>::SharedPtr serial_receive_data_pub_;
+  rclcpp::Publisher<rm_interfaces::msg::GameState>::SharedPtr serial_receive_system_data_pub_;
+ 
   // Broadcast tf from odom to gimbal_link
   double timestamp_offset_ = 0;
   std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
-
-  // 状态机
-  qd::utils::VisionStateMachine& state_machine_;
-
-  // 软同步时间戳
-  std::deque<double> offset_window_;
-  utils::TimeSynchronizer time_sync_;
 };
 
-}  // namespace qd::serial_driver
+}  // namespace fyt::serial_driver
 
 #endif  // SERIAL_DRIVER_SERIAL_DRIVER_NODE_HPP_

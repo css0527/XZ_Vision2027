@@ -23,7 +23,7 @@
 #include <cstring>
 #include <memory>
 
-namespace qd::serial_driver {
+namespace fyt::serial_driver {
 
 // 定长数据包封装
 // [head_byte(0xff),...(data_bytes)...,check_byte,tail_byte(0x0d)]
@@ -53,7 +53,7 @@ class FixedPacket {
   template <typename T, int data_len = sizeof(T)>
   bool loadData(T const &data, int index) {
     // 越界检测
-    if (index >= 0 && ((index + data_len) <= (capacity))) {
+    if (index > 0 && ((index + data_len) < (capacity))) {
       memcpy(buffer_ + index, &data, data_len);
       return true;
     }
@@ -64,7 +64,7 @@ class FixedPacket {
   template <typename T, int data_len = sizeof(T)>
   bool unloadData(T &data, int index) {
     // 越界检测
-    if (index >= 0 && ((index + data_len) <= (capacity))) {
+    if (index > 0 && ((index + data_len) < (capacity))) {
       memcpy(&data, buffer_ + index, data_len);
       return true;
     }
@@ -80,6 +80,6 @@ using FixedPacket16 = FixedPacket<16>;
 using FixedPacket32 = FixedPacket<32>;
 using FixedPacket64 = FixedPacket<64>;
 
-}  // namespace qd::serial_driver
+}  // namespace fyt::serial_driver
 
 #endif  // SERIAL_DRIVER_FIXED_PACKET_HPP_

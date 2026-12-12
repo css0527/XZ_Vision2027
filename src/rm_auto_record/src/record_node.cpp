@@ -31,6 +31,7 @@ RecordNode::RecordNode(const rclcpp::NodeOptions & options) : Node("rm_auto_reco
     this->declare_parameter<std::vector<std::string>>("topic_name", std::vector<std::string>());
   auto topic_type =
     this->declare_parameter<std::vector<std::string>>("topic_type", std::vector<std::string>());
+  const auto serial_receive_type = this->declare_parameter<std::string>("serial_receive_type", "");
 
   if (topic_name.size() != topic_type.size()) {
     RCLCPP_ERROR(get_logger(), "Topic name and type size not match.");
@@ -42,6 +43,9 @@ RecordNode::RecordNode(const rclcpp::NodeOptions & options) : Node("rm_auto_reco
     TopicInfo topic_info;
     topic_info.topic_name = topic_name[i];
     topic_info.topic_type = topic_type[i];
+    if (topic_info.topic_name == "/serial/receive" && !serial_receive_type.empty()) {
+      topic_info.topic_type = serial_receive_type;
+    }
     RCLCPP_INFO(
       get_logger(), "Record topic: %s, type: %s", topic_info.topic_name.c_str(),
       topic_info.topic_type.c_str());

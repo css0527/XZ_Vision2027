@@ -19,24 +19,27 @@
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 // project
 #include "rm_interfaces/msg/serial_receive_data.hpp"
-#include "rm_interfaces/srv/set_mode.hpp"
+#ifndef RM_SERIAL_VIRTUAL_ONLY
+#include "auto_aim_interfaces/srv/set_mode.hpp"
+#endif
 #include "rm_utils/logger/log.hpp"
 #include "rm_utils/math/utils.hpp"
 #include "rm_utils/heartbeat.hpp"
-#include "rm_utils/vision_state_machine.hpp"
 
-namespace qd::serial_driver {
+namespace fyt::serial_driver {
 class VirtualSerialNode : public rclcpp::Node {
+#ifndef RM_SERIAL_VIRTUAL_ONLY
   struct SetModeClient {
-    SetModeClient(rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr p) : ptr(p) {}
+    SetModeClient(rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr p) : ptr(p) {}
     std::atomic<bool> on_waiting = false;
     std::atomic<int> mode = 0;
-    rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr ptr;
+    rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr ptr;
   };
+#endif
 
 public:
-  explicit VirtualSerialNode(const rclcpp::NodeOptions &options) : Node("serial_driver", options),state_machine_(qd::utils::VisionStateMachine::getInstance()) {
-    FYT_REGISTER_LOGGER("serial_driver", "qd2026-log", INFO);
+  explicit VirtualSerialNode(const rclcpp::NodeOptions &options) : Node("serial_driver", options) {
+    FYT_REGISTER_LOGGER("serial_driver", "~/fyt2024-log", INFO);
     FYT_INFO("serial_driver", "Starting VirtualSerialNode!");
 
     serial_receive_data_pub_ =
@@ -46,74 +49,75 @@ public:
 
     this->declare_parameter("vision_mode", static_cast<int>(0));
 
-    has_rune_ = this->declare_parameter("has_rune", true);
-
+    serial_receive_data_msg_.header.frame_id = "odom";
+    serial_receive_data_msg_.bullet_speed = 25.0;
     transform_stamped_.header.frame_id = "odom";
     transform_stamped_.child_frame_id = "gimbal_link";
-    this->declare_parameter("roll", 0.0);
-    this->declare_parameter("pitch", 0.0);
-    this->declare_parameter("yaw", 0.0);
+    serial_receive_data_msg_.mode = 0;
+    serial_receive_data_msg_.roll = this->declare_parameter("roll", 0.0);
+    serial_receive_data_msg_.pitch = this->declare_parameter("pitch", 0.0);
+    serial_receive_data_msg_.yaw = this->declare_parameter("yaw", 0.0);
 
     // Heartbeat
-    heartbeat_ = HeartBeatPublisher::create(this);
+    heartbeat_ = qd::HeartBeatPublisher::create(this);
 
+#ifndef RM_SERIAL_VIRTUAL_ONLY
     // Param client
     auto autoaim_set_mode_client_1 =
-      this->create_client<rm_interfaces::srv::SetMode>("armor_detector/set_mode");
+      this->create_client<auto_aim_interfaces::srv::SetMode>("armor_detector/set_mode");
     set_mode_clients_.emplace(autoaim_set_mode_client_1->get_service_name(),
                               autoaim_set_mode_client_1);
     auto autoaim_set_mode_client_2 =
-      this->create_client<rm_interfaces::srv::SetMode>("armor_solver/set_mode");
+      this->create_client<auto_aim_interfaces::srv::SetMode>("armor_solver/set_mode");
     set_mode_clients_.emplace(autoaim_set_mode_client_2->get_service_name(),
                               autoaim_set_mode_client_2);
-    if (has_rune_) {
-      auto client1 = this->create_client<rm_interfaces::srv::SetMode>("rune_detector/set_mode");
+    if (this->declare_parameter("has_rune", true)) {
+      auto client1 = this->create_client<auto_aim_interfaces::srv::SetMode>("rune_detector/set_mode");
       set_mode_clients_.emplace(client1->get_service_name(), client1);
-      auto client2 = this->create_client<rm_interfaces::srv::SetMode>("rune_solver/set_mode");
+      auto client2 = this->create_client<auto_aim_interfaces::srv::SetMode>("rune_solver/set_mode");
       set_mode_clients_.emplace(client2->get_service_name(), client2);
     }
+#endif
 
     timer_ = this->create_wall_timer(std::chrono::milliseconds(1), [this]() {
-      rm_interfaces::msg::SerialReceiveData serial_receive_data_msg;
-      serial_receive_data_msg.header.stamp = this->now();
-      serial_receive_data_msg.header.frame_id = "odom";
+      serial_receive_data_msg_.header.stamp = this->now();
       int mode = this->get_parameter("vision_mode").as_int();
       double roll = this->get_parameter("roll").as_double();
       double pitch = this->get_parameter("pitch").as_double();
       double yaw = this->get_parameter("yaw").as_double();
-      serial_receive_data_msg.mode = mode;
-      serial_receive_data_msg.bullet_speed = 25.0;
-      serial_receive_data_msg.roll = roll;
-      serial_receive_data_msg.pitch = pitch;
-      serial_receive_data_msg.yaw = yaw;
+      serial_receive_data_msg_.mode = mode;
+      serial_receive_data_msg_.roll = roll;
+      serial_receive_data_msg_.pitch = pitch;
+      serial_receive_data_msg_.yaw = yaw;
       tf2::Quaternion q;
       q.setRPY(roll * M_PI / 180.0, -pitch * M_PI / 180.0, yaw * M_PI / 180.0);
       transform_stamped_.transform.rotation = tf2::toMsg(q);
       transform_stamped_.header.frame_id = "odom";
       transform_stamped_.child_frame_id = "gimbal_link";
-      serial_receive_data_pub_->publish(
-        std::make_unique<rm_interfaces::msg::SerialReceiveData>(std::move(serial_receive_data_msg))
-      );
+      // serial_receive_data_msg.mode = mode;
+      serial_receive_data_pub_->publish(serial_receive_data_msg_);
       transform_stamped_.header.stamp = this->now();
       tf_broadcaster_->sendTransform(transform_stamped_);
 
       Eigen::Quaterniond q_eigen(q.w(), q.x(), q.y(), q.z());
-      Eigen::Vector3d rpy  = utils::getRPY(q_eigen.toRotationMatrix());
+      Eigen::Vector3d rpy  = qd::utils::getRPY(q_eigen.toRotationMatrix());
       q.setRPY(rpy[0], 0, 0);
       transform_stamped_.transform.rotation = tf2::toMsg(q);
       transform_stamped_.header.frame_id = "odom";
       transform_stamped_.child_frame_id = "odom_rectify";
       tf_broadcaster_->sendTransform(transform_stamped_);
 
-      state_machine_.setVisionMode(static_cast<VisionMode>(mode)); // 状态机设置识别模式
+#ifndef RM_SERIAL_VIRTUAL_ONLY
       for (auto &[service_name, client] : set_mode_clients_) {
         if (client.mode.load() != mode && !client.on_waiting.load()) {
           setMode(client, mode);
         }
       }
+#endif
     });
   }
 
+#ifndef RM_SERIAL_VIRTUAL_ONLY
   void setMode(SetModeClient &client, const uint8_t mode) {
     using namespace std::chrono_literals;
 
@@ -132,37 +136,36 @@ public:
       return;
     }
     // Send request
-    auto req = std::make_shared<rm_interfaces::srv::SetMode::Request>();
+    auto req = std::make_shared<auto_aim_interfaces::srv::SetMode::Request>();
     req->mode = mode;
     client.on_waiting.store(true);
     auto result = client.ptr->async_send_request(
-      req, [mode, &client](rclcpp::Client<rm_interfaces::srv::SetMode>::SharedFuture result) {
+      req, [mode, &client](rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedFuture result) {
         client.on_waiting.store(false);
         if (result.get()->success) {
           client.mode.store(mode);
         }
       });
   }
+#endif
 
 private:
-  HeartBeatPublisher::SharedPtr heartbeat_;
+  qd::HeartBeatPublisher::SharedPtr heartbeat_;
   std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
   rclcpp::Publisher<rm_interfaces::msg::SerialReceiveData>::SharedPtr serial_receive_data_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rm_interfaces::msg::SerialReceiveData serial_receive_data_msg_;
   geometry_msgs::msg::TransformStamped transform_stamped_;
 
-  bool has_rune_;
-
+#ifndef RM_SERIAL_VIRTUAL_ONLY
   std::unordered_map<std::string, SetModeClient> set_mode_clients_;
-
-  // 状态机
-  qd::utils::VisionStateMachine& state_machine_;
+#endif
 };
-}  // namespace qd::serial_driver
+}  // namespace fyt::serial_driver
 
 #include "rclcpp_components/register_node_macro.hpp"
 
 // Register the component with class_loader.
 // This acts as a sort of entry point, allowing the component to be discoverable when its library
 // is being loaded into a running process.
-RCLCPP_COMPONENTS_REGISTER_NODE(qd::serial_driver::VirtualSerialNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(fyt::serial_driver::VirtualSerialNode)
