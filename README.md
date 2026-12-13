@@ -109,23 +109,40 @@ sudo apt install ros-humble-asio-cmake-module       #该包不会自动安装
 curl -fsSL https://pixi.sh/install.sh | sh
 # 安装依赖
 pixi install
-# 进入环境
-pixi shell
 ```
 
 ## 三、编译与运行
 
 修改[rm_bringup/config/launch_params.yaml](src/rm_bringup/config/launch_params.yaml)，选择需要启动的功能
 
+以下两种编译方式**二选一**。如果切换过系统 ROS 和 Pixi，先将旧的 `build/` 和
+`install/` 移到工作区外备份，避免复用不同环境的 CMake 缓存和环境脚本。
+
+### Pixi
+
+在仓库根目录直接运行，无需先进入 `pixi shell`，也不要再执行下面的 `colcon build`。
+
 ```bash
-# 使用 pixi 的话用这行编译
 pixi run build
-# 编译
+```
+
+编译成功后再进入 `pixi shell`。如果终端启动脚本自动加载了系统 ROS 或其他工作区，
+请先在未加载这些环境的终端中操作。
+
+### Docker 或本地 ROS
+
+```bash
 # 本仓库包含的功能包过多，建议限制同时编译的线程数
 # 推荐 8G 2线程 ，16G 4线程, 32G不用限制
-colcon build --symlink-install --parallel-workers 4 
+colcon build --symlink-install --parallel-workers 4
+```
 
-# 运行
+### 运行
+
+编译成功后，按当前 Shell 加载工作区：Zsh 使用 `source install/setup.zsh`，
+Bash 使用 `source install/setup.bash`。以下以 Bash 为例：
+
+```bash
 source install/setup.bash
 ros2 launch rm_bringup bringup_SingleProcess.launch.py
 ```

@@ -4,10 +4,14 @@ name = "rmvision"
 platforms = ["linux-64"]
 version = "0.1.0"
 
-[tasks]
-build = '''
-ENV_LIB_PATH=$(python -c "import sys; print(sys.prefix)")/lib && \
-export LIBRARY_PATH="${ENV_LIB_PATH}:${LIBRARY_PATH}" && \
+[tasks.build]
+# 不继承系统 ROS 和其他工作区；保留系统编译器及基础命令。
+clean-env = true
+cmd = '''
+export PATH="$CONDA_PREFIX/bin:/usr/bin:/bin" && \
+export ROS_DISTRO=humble ROS_VERSION=2 ROS_PYTHON_VERSION=3 && \
+export CMAKE_PREFIX_PATH="$CONDA_PREFIX" PYTHONPATH="" PYTHONNOUSERSITE=1 && \
+export LIBRARY_PATH="$CONDA_PREFIX/lib" LD_LIBRARY_PATH="$CONDA_PREFIX/lib" && \
 colcon build --symlink-install --parallel-workers 4 \
   --cmake-args \
     -DPython_EXECUTABLE=$(which python) \
@@ -15,13 +19,10 @@ colcon build --symlink-install --parallel-workers 4 \
     -DPython3_NumPy_INCLUDE_DIR=$(python -c "import numpy; print(numpy.get_include())") \
     -DPython_NumPy_INCLUDE_DIR=$(python -c "import numpy; print(numpy.get_include())") \
     -DPython3_FIND_STRATEGY=LOCATION \
-    -DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined -L${ENV_LIB_PATH}" \
-    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--allow-shlib-undefined -L${ENV_LIB_PATH}" \
+    -DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined -L$CONDA_PREFIX/lib" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--allow-shlib-undefined -L$CONDA_PREFIX/lib" \
     -DCMAKE_CXX_FLAGS="-include cstdint"
 '''
-
-[activation]
-scripts = ["install/setup.sh"]
 
 [dependencies]
 ros-humble-ament-cmake = "*"
