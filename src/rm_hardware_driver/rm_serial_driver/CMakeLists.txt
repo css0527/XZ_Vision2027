@@ -23,19 +23,13 @@ ament_auto_find_build_dependencies()
 ## Build ##
 ###########
 
-if(auto_aim_interfaces_FOUND)
-  set(virtual_only_default OFF)
-else()
-  set(virtual_only_default ON)
-endif()
-option(RM_SERIAL_VIRTUAL_ONLY "Build only the simulated telemetry component" ${virtual_only_default})
+option(RM_SERIAL_VIRTUAL_ONLY "Build only the simulated telemetry component" OFF)
 
 if(RM_SERIAL_VIRTUAL_ONLY)
   message(STATUS "rm_serial_driver: virtual telemetry only (no UART or mode services)")
   ament_auto_add_library(${PROJECT_NAME} SHARED src/virtual_serial_node.cpp)
   target_compile_definitions(${PROJECT_NAME} PRIVATE RM_SERIAL_VIRTUAL_ONLY)
 else()
-  find_package(auto_aim_interfaces REQUIRED)
   ament_auto_add_library(${PROJECT_NAME} SHARED DIRECTORY src)
   rclcpp_components_register_node(${PROJECT_NAME}
     PLUGIN fyt::serial_driver::SerialDriverNode

@@ -24,12 +24,10 @@
 #include <geometry_msgs/msg/twist.hpp>
 #include <rclcpp/rclcpp.hpp>
 // project
-#include "auto_aim_interfaces/msg/chassis_cmd.hpp"
-#include "auto_aim_interfaces/msg/gimbal_cmd.hpp"
-#include "auto_aim_interfaces/msg/serial_receive_data.hpp"
-#include "rm_interfaces/msg/game_state.hpp"
 #include "rm_interfaces/msg/chassis_cmd.hpp"
-#include "auto_aim_interfaces/srv/set_mode.hpp"
+#include "rm_interfaces/msg/gimbal_cmd.hpp"
+#include "rm_interfaces/msg/serial_receive_data.hpp"
+#include "rm_interfaces/srv/set_mode.hpp"
 #include "rm_serial_driver/fixed_packet.hpp"
 #include "rm_serial_driver/fixed_packet_tool.hpp"
 #include "rm_serial_driver/uart_transporter.hpp"
@@ -44,10 +42,10 @@ public:
   virtual ~Protocol() = default;
 
   // Send gimbal command
-  virtual void send(const auto_aim_interfaces::msg::GimbalCmd &data) = 0;
+  virtual void send(const rm_interfaces::msg::GimbalCmd &data) = 0;
 
   // Receive data from serial port
-  virtual bool receive(auto_aim_interfaces::msg::SerialReceiveData &data) = 0;
+  virtual bool receive(rm_interfaces::msg::SerialReceiveData &data) = 0;
 
 
   // Create subscriptions for SerialDriverNode
@@ -55,7 +53,7 @@ public:
     rclcpp::Node::SharedPtr node) = 0;
 
   // Cretate setMode client for SerialDriverNode
-  virtual std::vector<rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr> getClients(
+  virtual std::vector<rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr> getClients(
     rclcpp::Node::SharedPtr node) const = 0;
 
   virtual std::string getErrorMessage() = 0;

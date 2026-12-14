@@ -20,6 +20,7 @@
 #define SERIAL_DRIVER_FIXED_PACKET_TOOL_HPP_
 
 // std
+#include <chrono>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -200,6 +201,8 @@ bool FixedPacketTool<capacity>::recvPacket(FixedPacket<capacity> &packet) {
     // reconnect
     transporter_->close();
     transporter_->open();
+    // 仅在 read() 真正出错时休眠，避免断帧时阻塞接收导致内核缓冲区堆积
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
     // 串口错误
     return false;
   }

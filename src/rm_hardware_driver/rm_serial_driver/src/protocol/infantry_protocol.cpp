@@ -26,7 +26,7 @@ ProtocolInfantry::ProtocolInfantry(std::string_view port_name, bool enable_data_
 /*************send*************/
 /******************************/
 //自瞄发送   //帧头：0xff 帧尾：0x0d 数据长度：16字节
-void ProtocolInfantry::send(const auto_aim_interfaces::msg::GimbalCmd &data) {
+void ProtocolInfantry::send(const rm_interfaces::msg::GimbalCmd &data) {
   packet_.loadData<unsigned char>(0xec, 1); //1
   // std::cout <<"pitch:  "  << data.pitch << "\n";
   // std::cout <<"yaw:    "  << data.yaw << "\n";
@@ -50,7 +50,8 @@ void ProtocolInfantry::send(const auto_aim_interfaces::msg::GimbalCmd &data) {
 void ProtocolInfantry::send(const rm_interfaces::msg::ChassisCmd &data) {
   packet_.loadData<unsigned char>(0xed, 1);
   // chassis control
-  packet_.loadData<unsigned char>(data.type, 2);
+  // ChassisCmd 无 type 字段，以 is_navigating 作为指令有效标志
+  packet_.loadData<unsigned char>(data.is_navigating ? 1 : 0, 2);
   // linear x
   packet_.loadData<float>(data.twist.linear.x, 3);
   // linear y
@@ -67,7 +68,7 @@ void ProtocolInfantry::send(const rm_interfaces::msg::ChassisCmd &data) {
 /************receive***********/
 /******************************/
 //帧头：0x78 帧尾：0x88 数据长度：16字节
-bool ProtocolInfantry::receive(auto_aim_interfaces::msg::SerialReceiveData &data) {
+bool ProtocolInfantry::receive(rm_interfaces::msg::SerialReceiveData &data) {
   FixedPacket<16> packet;
   if (packet_tool_->recvPacket(packet)) {
      // game status
@@ -77,9 +78,6 @@ bool ProtocolInfantry::receive(auto_aim_interfaces::msg::SerialReceiveData &data
   
     packet.unloadData(data.pitch, 2);//2-5
     packet.unloadData(data.yaw, 6);//6-9
-    packet.unloadData(data.gamestate.current_hp, 10);//10-11
-    packet.unloadData(data.gamestate.game_progress, 12);//12
-    packet.unloadData(data.gamestate.hurt_type, 13);//13
     // 实际上是底盘角度
     // packet.unloadData(data.chassis_yaw, 10);
     // blood
@@ -105,14 +103,14 @@ bool ProtocolInfantry::receive(auto_aim_interfaces::msg::SerialReceiveData &data
 
 std::vector<rclcpp::SubscriptionBase::SharedPtr> ProtocolInfantry::getSubscriptions(
   rclcpp::Node::SharedPtr node) {
-  auto sub1 = node->create_subscription<auto_aim_interfaces::msg::GimbalCmd>(
+  auto sub1 = node->create_subscription<rm_interfaces::msg::GimbalCmd>(
     "armor_solver/cmd_gimbal",
     rclcpp::SensorDataQoS(),
-    [this](const auto_aim_interfaces::msg::GimbalCmd::SharedPtr msg) { this->send(*msg); });
-  auto sub2 = node->create_subscription<auto_aim_interfaces::msg::GimbalCmd>(
+    [this](const rm_interfaces::msg::GimbalCmd::SharedPtr msg) { this->send(*msg); });
+  auto sub2 = node->create_subscription<rm_interfaces::msg::GimbalCmd>(
     "rune_solver/cmd_gimbal",
     rclcpp::SensorDataQoS(),
-    [this](const auto_aim_interfaces::msg::GimbalCmd::SharedPtr msg) { this->send(*msg); });
+    [this](const rm_interfaces::msg::GimbalCmd::SharedPtr msg) { this->send(*msg); });
   auto sub3 = node->create_subscription<rm_interfaces::msg::ChassisCmd>(
     "/chassis_cmd",
     rclcpp::SensorDataQoS(),
@@ -128,11 +126,11 @@ std::vector<rclcpp::SubscriptionBase::SharedPtr> ProtocolInfantry::getSubscripti
   // return {sub3, sub4};
 }
 
-std::vector<rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr> ProtocolInfantry::getClients(
+std::vector<rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr> ProtocolInfantry::getClients(
   rclcpp::Node::SharedPtr node) const {
-  auto client1 = node->create_client<auto_aim_interfaces::srv::SetMode>("armor_detector/set_mode",
+  auto client1 = node->create_client<rm_interfaces::srv::SetMode>("armor_detector/set_mode",
                                                                   rmw_qos_profile_services_default);
-  auto client2 = node->create_client<auto_aim_interfaces::srv::SetMode>("armor_solver/set_mode",
+  auto client2 = node->create_client<rm_interfaces::srv::SetMode>("armor_solver/set_mode",
                                                                   rmw_qos_profile_services_default);
   return {client1, client2};
 }

@@ -25,21 +25,21 @@ DefaultProtocol::DefaultProtocol(std::string_view port_name, bool enable_data_pr
 
 std::vector<rclcpp::SubscriptionBase::SharedPtr> DefaultProtocol::getSubscriptions(
   rclcpp::Node::SharedPtr node) {
-  return {node->create_subscription<auto_aim_interfaces::msg::GimbalCmd>(
+  return {node->create_subscription<rm_interfaces::msg::GimbalCmd>(
     "armor_solver/cmd_gimbal",
     rclcpp::SensorDataQoS(),
-    [this](const auto_aim_interfaces::msg::GimbalCmd::SharedPtr msg) { this->send(*msg); })
+    [this](const rm_interfaces::msg::GimbalCmd::SharedPtr msg) { this->send(*msg); })
 
   };
 }
 
-std::vector<rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr> DefaultProtocol::getClients(
+std::vector<rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr> DefaultProtocol::getClients(
   rclcpp::Node::SharedPtr node) const {
-  return {node->create_client<auto_aim_interfaces::srv::SetMode>("armor_detector/set_mode",
+  return {node->create_client<rm_interfaces::srv::SetMode>("armor_detector/set_mode",
                                                            rmw_qos_profile_services_default)};
 }
 
-void DefaultProtocol::send(const auto_aim_interfaces::msg::GimbalCmd &data) {
+void DefaultProtocol::send(const rm_interfaces::msg::GimbalCmd &data) {
   FixedPacket<16> packet;
   packet.loadData<unsigned char>(data.fire_advice ? FireState::Fire : FireState::NotFire, 1);
   packet.loadData<float>(static_cast<float>(data.pitch), 2);
@@ -51,7 +51,7 @@ void DefaultProtocol::send(const rm_interfaces::msg::ChassisCmd &data) {
 
 }
 
-bool DefaultProtocol::receive(auto_aim_interfaces::msg::SerialReceiveData &data) {
+bool DefaultProtocol::receive(rm_interfaces::msg::SerialReceiveData &data) {
   FixedPacket<16> packet;
   if (packet_tool_->recvPacket(packet)) {
     packet.unloadData(data.mode, 1);

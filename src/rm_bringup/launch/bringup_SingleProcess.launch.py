@@ -116,13 +116,12 @@ def generate_launch_description():
                 extra_arguments=[{'use_intra_process_comms': True}]
             ))
         else:
+            # 协议统一由 serial_driver_params.yaml 的 protocol 决定，不再随 rune 开关切换
             serial_driver_params = [get_params('serial_driver')]
-            if not launch_params.get('rune', True):
-                serial_driver_params.append({'protocol': 'hero'})
 
             composable_nodes.append(ComposableNode(
                 package='rm_serial_driver',
-                plugin='qd::serial_driver::SerialDriverNode',
+                plugin='fyt::serial_driver::SerialDriverNode',
                 name='serial_driver',
                 namespace=node_namespace,
                 parameters=serial_driver_params,

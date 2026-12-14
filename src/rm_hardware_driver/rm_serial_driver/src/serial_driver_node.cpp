@@ -20,12 +20,14 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <thread>
 // ros2
 #include <Eigen/Geometry>
 #include <rclcpp/rclcpp.hpp>
 // project
 #include "rm_serial_driver/uart_transporter.hpp"
+#include "rm_utils/common.hpp"
 #include "rm_utils/logger/log.hpp"
 #include "rm_utils/math/utils.hpp"
 
@@ -45,6 +47,8 @@ void SerialDriverNode::init() {
   std::string port_name = this->declare_parameter("port_name", "/dev/ttyUSB0");
   std::string protocol_type = this->declare_parameter("protocol", "sentry");
   bool enable_data_print = this->declare_parameter("enable_data_print", false);
+  // 敌方颜色由配置文件指定，覆盖电控上行的颜色字段
+  this->declare_parameter("enemy_color", "red");
   // Create Protocol
   protocol_ = ProtocolFactory::createProtocol(protocol_type, port_name, enable_data_print);
   if (protocol_ == nullptr) {
@@ -61,10 +65,8 @@ void SerialDriverNode::init() {
     FYT_INFO("serial_driver", "Subscribe to topic: {}", sub->get_topic_name());
   }
   // Publisher
-  serial_receive_data_pub_ = this->create_publisher<auto_aim_interfaces::msg::SerialReceiveData>(
+  serial_receive_data_pub_ = this->create_publisher<rm_interfaces::msg::SerialReceiveData>(
     "serial/receive", rclcpp::SensorDataQoS());
-  serial_receive_system_data_pub_ = this->create_publisher<rm_interfaces::msg::GameState>(
-    "/game_state", rclcpp::QoS(10));
   // TF broadcaster
   timestamp_offset_ = this->declare_parameter("timestamp_offset", 0.0);
   tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
@@ -77,7 +79,7 @@ void SerialDriverNode::init() {
   }
 
   // Heartbeat
-  heartbeat_ = HeartBeatPublisher::create(this);
+  heartbeat_ = qd::HeartBeatPublisher::create(this);
 
   FYT_INFO("serial_driver", "SerialDriverNode has been initialized!");
 }
@@ -95,27 +97,13 @@ void SerialDriverNode::listenLoop() {
     // Lazy init because shared_from_this() is not available in constructor
     init();
   }
-  rm_interfaces::msg::GameState receive_system_data;
-  auto_aim_interfaces::msg::SerialReceiveData receive_data;
-  // rm_interfaces::msg::GameState game_state;
+  rm_interfaces::msg::SerialReceiveData receive_data;
   while (rclcpp::ok()) {
     if (protocol_->receive(receive_data)) {
       receive_data.header.stamp = this->now() + rclcpp::Duration::from_seconds(timestamp_offset_);
       receive_data.header.frame_id = target_frame_;
+      receive_data.mode = enemyColorToMode(this->get_parameter("enemy_color").as_string());
       serial_receive_data_pub_->publish(receive_data);
-      // 逐字段复制
-      receive_system_data.current_hp = receive_data.gamestate.current_hp;
-      receive_system_data.game_progress = receive_data.gamestate.game_progress;
-      receive_system_data.stage_remain_time = receive_data.gamestate.stage_remain_time;
-      receive_system_data.armor_id = receive_data.gamestate.armor_id;
-      receive_system_data.hurt_type = receive_data.gamestate.hurt_type;
-      receive_system_data.my_outpost_hp = receive_data.gamestate.my_outpost_hp;
-      receive_system_data.enemy_outpost_hp = receive_data.gamestate.enemy_outpost_hp;
-      receive_system_data.my_base_hp = receive_data.gamestate.my_base_hp;
-      receive_system_data.enemy_base_hp = receive_data.gamestate.enemy_base_hp;
-      receive_system_data.projectile_allowance_17mm = receive_data.gamestate.projectile_allowance_17mm;
-      receive_system_data.enemy_outpost_occupied = receive_data.gamestate.enemy_outpost_occupied;
-      serial_receive_system_data_pub_->publish(receive_system_data);
       for (auto &[service_name, client] : set_mode_clients_) {
         if (client.mode.load() != receive_data.mode && !client.on_waiting.load()) {
           setMode(client, receive_data.mode);
@@ -137,7 +125,7 @@ void SerialDriverNode::listenLoop() {
 
       // odom_rectify: 转了roll角后的坐标系
       Eigen::Quaterniond q_eigen(q.w(), q.x(), q.y(), q.z());
-      Eigen::Vector3d rpy = utils::getRPY(q_eigen.toRotationMatrix());
+      Eigen::Vector3d rpy = qd::utils::getRPY(q_eigen.toRotationMatrix());
       q.setRPY(rpy[0], 0, 0);
       t.header.frame_id = target_frame_;
       t.child_frame_id = target_frame_ + "_rectify";
@@ -147,7 +135,6 @@ void SerialDriverNode::listenLoop() {
       auto error_message = protocol_->getErrorMessage();
       error_message = error_message.empty() ? "unknown" : error_message;
       // FYT_WARN("serial_driver", "Failed to reveive packet! error message :{}", error_message);
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
 
     // if (protocol_->receiveSys(receive_system_data))
@@ -161,6 +148,16 @@ void SerialDriverNode::listenLoop() {
     //   std::this_thread::sleep_for(std::chrono::milliseconds(50));
     // }
   }
+}
+
+uint8_t SerialDriverNode::enemyColorToMode(const std::string &enemy_color) {
+  if (enemy_color == "blue") {
+    return static_cast<uint8_t>(qd::VisionMode::AUTO_AIM_BLUE);
+  }
+  if (enemy_color != "red") {
+    FYT_WARN("serial_driver", "Unknown enemy_color: {}, fallback to red", enemy_color);
+  }
+  return static_cast<uint8_t>(qd::VisionMode::AUTO_AIM_RED);
 }
 
 void SerialDriverNode::setMode(SetModeClient &client, const uint8_t mode) {
@@ -181,12 +178,12 @@ void SerialDriverNode::setMode(SetModeClient &client, const uint8_t mode) {
     return;
   }
   // Send request
-  auto req = std::make_shared<auto_aim_interfaces::srv::SetMode::Request>();
+  auto req = std::make_shared<rm_interfaces::srv::SetMode::Request>();
   req->mode = mode;
 
   client.on_waiting.store(true);
   auto result = client.ptr->async_send_request(
-    req, [mode, &client](rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedFuture result) {
+    req, [mode, &client](rclcpp::Client<rm_interfaces::srv::SetMode>::SharedFuture result) {
       client.on_waiting.store(false);
       if (result.get()->success) {
         client.mode.store(mode);

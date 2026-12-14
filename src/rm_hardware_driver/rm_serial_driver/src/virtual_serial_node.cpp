@@ -20,7 +20,7 @@
 // project
 #include "rm_interfaces/msg/serial_receive_data.hpp"
 #ifndef RM_SERIAL_VIRTUAL_ONLY
-#include "auto_aim_interfaces/srv/set_mode.hpp"
+#include "rm_interfaces/srv/set_mode.hpp"
 #endif
 #include "rm_utils/logger/log.hpp"
 #include "rm_utils/math/utils.hpp"
@@ -30,10 +30,10 @@ namespace fyt::serial_driver {
 class VirtualSerialNode : public rclcpp::Node {
 #ifndef RM_SERIAL_VIRTUAL_ONLY
   struct SetModeClient {
-    SetModeClient(rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr p) : ptr(p) {}
+    SetModeClient(rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr p) : ptr(p) {}
     std::atomic<bool> on_waiting = false;
     std::atomic<int> mode = 0;
-    rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr ptr;
+    rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr ptr;
   };
 #endif
 
@@ -64,17 +64,17 @@ public:
 #ifndef RM_SERIAL_VIRTUAL_ONLY
     // Param client
     auto autoaim_set_mode_client_1 =
-      this->create_client<auto_aim_interfaces::srv::SetMode>("armor_detector/set_mode");
+      this->create_client<rm_interfaces::srv::SetMode>("armor_detector/set_mode");
     set_mode_clients_.emplace(autoaim_set_mode_client_1->get_service_name(),
                               autoaim_set_mode_client_1);
     auto autoaim_set_mode_client_2 =
-      this->create_client<auto_aim_interfaces::srv::SetMode>("armor_solver/set_mode");
+      this->create_client<rm_interfaces::srv::SetMode>("armor_solver/set_mode");
     set_mode_clients_.emplace(autoaim_set_mode_client_2->get_service_name(),
                               autoaim_set_mode_client_2);
     if (this->declare_parameter("has_rune", true)) {
-      auto client1 = this->create_client<auto_aim_interfaces::srv::SetMode>("rune_detector/set_mode");
+      auto client1 = this->create_client<rm_interfaces::srv::SetMode>("rune_detector/set_mode");
       set_mode_clients_.emplace(client1->get_service_name(), client1);
-      auto client2 = this->create_client<auto_aim_interfaces::srv::SetMode>("rune_solver/set_mode");
+      auto client2 = this->create_client<rm_interfaces::srv::SetMode>("rune_solver/set_mode");
       set_mode_clients_.emplace(client2->get_service_name(), client2);
     }
 #endif
@@ -136,11 +136,11 @@ public:
       return;
     }
     // Send request
-    auto req = std::make_shared<auto_aim_interfaces::srv::SetMode::Request>();
+    auto req = std::make_shared<rm_interfaces::srv::SetMode::Request>();
     req->mode = mode;
     client.on_waiting.store(true);
     auto result = client.ptr->async_send_request(
-      req, [mode, &client](rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedFuture result) {
+      req, [mode, &client](rclcpp::Client<rm_interfaces::srv::SetMode>::SharedFuture result) {
         client.on_waiting.store(false);
         if (result.get()->success) {
           client.mode.store(mode);

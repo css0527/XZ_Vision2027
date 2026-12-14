@@ -28,10 +28,10 @@
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 // project
 #include "rm_utils/heartbeat.hpp"
-#include "auto_aim_interfaces/msg/gimbal_cmd.hpp"
-#include "auto_aim_interfaces/msg/serial_receive_data.hpp"
+#include "rm_interfaces/msg/gimbal_cmd.hpp"
+#include "rm_interfaces/msg/serial_receive_data.hpp"
 
-#include "auto_aim_interfaces/srv/set_mode.hpp"
+#include "rm_interfaces/srv/set_mode.hpp"
 #include "rm_serial_driver/fixed_packet_tool.hpp"
 #include "rm_serial_driver/protocol.hpp"
 #include "rm_serial_driver/protocol_factory.hpp"
@@ -53,17 +53,24 @@ public:
 
   // Param client to set detect_color
   struct SetModeClient {
-    SetModeClient(rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr p) : ptr(p) {}
+    SetModeClient(rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr p) : ptr(p) {}
     std::atomic<bool> on_waiting = false;
     std::atomic<int> mode = 0;
-    rclcpp::Client<auto_aim_interfaces::srv::SetMode>::SharedPtr ptr;
+    rclcpp::Client<rm_interfaces::srv::SetMode>::SharedPtr ptr;
   };
   std::unordered_map<std::string, SetModeClient> set_mode_clients_;
   void setMode(SetModeClient &client, const uint8_t mode);
 
+  /**
+   * @brief 将配置中的敌方颜色字符串转换为自瞄视觉模式。
+   * @param enemy_color 敌方颜色，取值 "red" 或 "blue"；其它值按 "red" 处理并告警。
+   * @return 对应的 VisionMode 数值（AUTO_AIM_RED / AUTO_AIM_BLUE）。
+   */
+  static uint8_t enemyColorToMode(const std::string &enemy_color);
+
 private:
   // Heartbeat
-  HeartBeatPublisher::SharedPtr heartbeat_;
+  qd::HeartBeatPublisher::SharedPtr heartbeat_;
 
   std::unique_ptr<std::thread> listen_thread_;
   // Protocol
@@ -74,8 +81,7 @@ private:
   // Subscriptions
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
   // Publisher
-  rclcpp::Publisher<auto_aim_interfaces::msg::SerialReceiveData>::SharedPtr serial_receive_data_pub_;
-  rclcpp::Publisher<rm_interfaces::msg::GameState>::SharedPtr serial_receive_system_data_pub_;
+  rclcpp::Publisher<rm_interfaces::msg::SerialReceiveData>::SharedPtr serial_receive_data_pub_;
  
   // Broadcast tf from odom to gimbal_link
   double timestamp_offset_ = 0;
