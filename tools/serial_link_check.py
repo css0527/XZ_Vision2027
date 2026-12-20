@@ -53,6 +53,17 @@ def build_downlink(func):
     return bytes([DOWN_SOF, func]) + bytes(13) + bytes([DOWN_EOF])
 
 
+def build_aim(pitch_deg, yaw_deg, distance_m=1.0, fire=0):
+    """生成 0xEC 自瞄指令帧：[2] fire，[3..6] pitch，[7..10] yaw，[11..14] distance，小端 float。"""
+    return (bytes([DOWN_SOF, 0xEC, fire]) + struct.pack('<fff', pitch_deg, yaw_deg, distance_m)
+            + bytes([DOWN_EOF]))
+
+
+def wrap_deg(a):
+    """把角度回绕到 [-180, 180)。"""
+    return (a + 180.0) % 360.0 - 180.0
+
+
 def extract_frames(buf):
     """从字节缓冲中按帧头帧尾重新同步并取出完整帧，返回 (帧列表, 丢弃字节数, 剩余缓冲)。"""
     frames, dropped, i = [], 0, 0
@@ -78,17 +89,28 @@ def check_port(path, args):
     except OSError as e:
         print(f'打开失败：{e}')
         return 0
+    # 可选独立发送口：排查电控 RX 接在另一个 USB 转 TTL 上的情况
+    tx_fd = open_port(args.tx_port, args.baud) if args.tx_port else fd
     buf, raw_head = bytearray(), bytearray()
     total_bytes = good = dropped = sent = 0
     first_t = last_t = None
     last_info = None
     probe = build_downlink(args.func)
+    # 自瞄下行测试：以第一帧有效上行姿态为基准，持续下发固定的目标角
+    aim_base = aim_frame = None
+    yaw_trace = []
+    reserved_seen = []
+    pitch_trace = []
     next_send = time.monotonic()
     end = time.monotonic() + args.duration
     try:
         while time.monotonic() < end:
             now = time.monotonic()
-            if args.send and now >= next_send:
+            if aim_frame is not None and now >= next_send:
+                os.write(tx_fd, aim_frame)
+                sent += 1
+                next_send = now + 1.0 / args.send_hz
+            elif args.send and now >= next_send:
                 os.write(fd, probe)
                 sent += 1
                 next_send = now + 1.0 / args.send_hz
@@ -111,6 +133,21 @@ def check_port(path, args):
                 last_t = time.monotonic()
                 first_t = first_t or last_t
                 last_info = info
+                # 坏帧（无校验）会出现离谱角度，基准只取物理范围内的值
+                sane = abs(info['pitch_deg']) <= 90 and abs(info['yaw_deg']) <= 180
+                if args.aim_test is not None and sane:
+                    if aim_base is None:
+                        aim_base = (info['pitch_deg'], info['yaw_deg'])
+                        target_yaw = wrap_deg(aim_base[1] + args.aim_test)
+                        target_pitch = aim_base[0] + args.aim_pitch
+                        aim_frame = build_aim(target_pitch, target_yaw)
+                        print(f'自瞄测试基准 pitch={aim_base[0]:+.2f}° yaw={aim_base[1]:+.2f}°，'
+                              f'下发目标 pitch={target_pitch:+.2f}° yaw={target_yaw:+.2f}°'
+                              '（distance=1.0, fire=0）')
+                        print(f'下行帧：{fmt(aim_frame)}')
+                    yaw_trace.append((time.monotonic(), info['yaw_deg']))
+                    pitch_trace.append(info['pitch_deg'])
+                    reserved_seen.append(info['reserved'])
                 if good <= args.show:
                     print(f'[{good}] {fmt(f)}')
                     print(f'     颜色={COLOR_NAME.get(info["color"], hex(info["color"]))} '
@@ -118,20 +155,72 @@ def check_port(path, args):
                           f'hp={info["hp"]} 阶段={info["progress"]} 受伤={info["hurt"]}')
     finally:
         os.close(fd)
+        if tx_fd != fd:
+            os.close(tx_fd)
 
     print(f'收到 {total_bytes} 字节，有效上行帧 {good} 个，丢弃字节 {dropped} 个', end='')
-    print(f'，已发送下行探测帧 {sent} 个（功能码 0x{args.func:02X}）' if args.send else '')
+    if args.aim_test is not None:
+        print(f'，已从 {args.tx_port or path} 发送 0xEC 自瞄帧 {sent} 个')
+    else:
+        print(f'，已发送下行探测帧 {sent} 个（功能码 0x{args.func:02X}）' if args.send else '')
     if good >= 2 and last_t > first_t:
         print(f'上行帧率约 {(good - 1) / (last_t - first_t):.1f} Hz')
     if last_info:
         print(f'最后一帧：pitch={last_info["pitch_deg"]:+.3f}° yaw={last_info["yaw_deg"]:+.3f}° '
               f'hp={last_info["hp"]}')
+    if args.aim_test is not None and aim_base and yaw_trace:
+        t0 = yaw_trace[0][0]
+        for k in range(1, int(args.duration) + 1):
+            pts = [y for t, y in yaw_trace if k - 1 <= t - t0 < k]
+            if pts:
+                print(f'  第 {k} 秒 云台 yaw 中位数 {sorted(pts)[len(pts) // 2]:+.2f}°')
+        if reserved_seen:
+            first_r, last_r = reserved_seen[0], reserved_seen[-1]
+            print(f'上行保留字节[14]：开始 {first_r}，结束 {last_r}，出现过的值 {sorted(set(reserved_seen))[:10]}'
+                  '（电控若回填 0xEC 接收计数，结束值应持续增长）')
+        if args.aim_pitch:
+            tail = sorted(pitch_trace[-50:])
+            dp = tail[len(tail) // 2] - aim_base[0]
+            print(f'云台 pitch 相对基准变化 {dp:+.2f}°（期望约 {args.aim_pitch:+.2f}°，正=抬头）')
+            if abs(dp) > abs(args.aim_pitch) * 0.5:
+                print('pitch 方向' + ('一致' if dp * args.aim_pitch > 0 else '相反：电控 pitch 目标符号与上行符号不一致'))
+        moved = wrap_deg(sorted(y for _, y in yaw_trace[-50:])[len(yaw_trace[-50:]) // 2] - aim_base[1])
+        print(f'云台 yaw 相对基准变化 {moved:+.2f}°（期望约 {args.aim_test:+.2f}°）')
+        if args.aim_test:
+          print('结论：' + ('电控已响应 0xEC 自瞄指令' if abs(moved) > abs(args.aim_test) * 0.5
+                          else '云台没有跟随，问题在电控侧（接线 / 自瞄档位 / 控制未使用 Telemetry_AutoAim）'))
     if total_bytes and not good:
         print(f'有数据但没有合法帧，前 {len(raw_head)} 字节：{fmt(raw_head)}')
         print('可能原因：波特率不对、这个口不是电控视觉链路、或帧格式不一致')
     if not total_bytes:
         print('没有收到任何字节')
     return good
+
+
+def loopback(path, args):
+    """TXD 短接 RXD 时发 100 帧 0xEC 测试帧，统计能否原样收回。"""
+    frame = build_aim(0.0, 0.0, -1.0)   # distance=-1：即使误接电控也会被忽略
+    fd = open_port(path, args.baud)
+    got = bytearray()
+    try:
+        for _ in range(100):
+            os.write(fd, frame)
+            time.sleep(0.01)
+            try:
+                got += os.read(fd, 4096)
+            except BlockingIOError:
+                pass
+        time.sleep(0.05)
+        try:
+            got += os.read(fd, 4096)
+        except BlockingIOError:
+            pass
+    finally:
+        os.close(fd)
+    n = bytes(got).count(frame)
+    print(f'回环自检 {path}：发送 100 帧，原样收回 {n} 帧，共收到 {len(got)} 字节')
+    print('TX 正常' if n >= 95 else 'TX 异常：没收回，检查模块 TXD 或是否真的短接了 TXD-RXD')
+    return 0 if n >= 95 else 1
 
 
 def selftest():
@@ -156,13 +245,35 @@ def main():
     parser.add_argument('--func', type=lambda s: int(s, 0), default=0x00,
                         help='下行探测帧功能码，默认 0x00（电控只记录不动作）')
     parser.add_argument('--send-hz', type=float, default=10.0)
+    parser.add_argument('--aim-test', type=float, metavar='YAW_OFFSET_DEG',
+                        help='自瞄下行测试：持续下发 yaw=当前+偏移 的 0xEC 帧（fire=0），云台会转动')
+    parser.add_argument('--aim-pitch', type=float, default=0.0, metavar='PITCH_OFFSET_DEG',
+                        help='配合 --aim-test：pitch 目标 = 当前 + 偏移（正 = 抬头），限 ±10°')
+    parser.add_argument('--tx-port', help='下行帧改从这个串口发出（默认与接收口相同）')
+    parser.add_argument('--loopback', action='store_true',
+                        help='回环自检：先把 USB 转 TTL 的 TXD 和 RXD 短接（断开电控）')
     parser.add_argument('--selftest', action='store_true', help='只做离线解码自测')
     args = parser.parse_args()
 
     if args.selftest:
         return selftest()
+    if args.loopback:
+        if not args.port or len(args.port) != 1:
+            parser.error('--loopback 需要用 -p 明确指定一个串口')
+        return loopback(args.port[0], args)
     if args.send and args.func == 0xED:
         parser.error('0xED 是底盘导航指令，会让底盘响应，探测时不要用')
+    if args.send and args.func == 0xEC:
+        parser.error('0xEC 全零载荷会把云台拉到 pitch=0/yaw=0，请改用 --aim-test')
+    if args.aim_test is not None:
+        if abs(args.aim_test) > 15:
+            parser.error('--aim-test 偏移限制在 ±15° 以内')
+        if abs(args.aim_pitch) > 10:
+            parser.error('--aim-pitch 偏移限制在 ±10° 以内')
+        if args.send_hz < 50:
+            args.send_hz = 100.0   # 电控 100ms 内无新帧会退出自瞄
+        if not args.port or len(args.port) != 1:
+            parser.error('--aim-test 需要用 -p 明确指定一个串口')
 
     ports = args.port or sorted(glob.glob('/dev/ttyACM*')) + sorted(glob.glob('/dev/ttyUSB*'))
     if not ports:

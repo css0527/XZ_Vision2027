@@ -1,5 +1,5 @@
 gimbal2camera:
-  xyz: "\"0.0461892 0.0 -0.0603874\""
+  xyz: "\"0.0461892 0.0 0.0603874\""
   rpy: "\"0.0 0.091 0.0\""
 
 #第二个头的gimbal2camera
@@ -28,6 +28,6 @@ auto_record: false
 # true: 开启回放模式，会关闭 video_player / virtual_serial / 物理相机 / 物理串口 false：关闭回放模式
 replay: false
 # true: 启用 dynamic_camera_tf 调参节点 false：禁用
-enable_dynamic_camera_tf: false
+enable_dynamic_camera_tf: true
 # true: 启动 gimbal2camera pitch 自动标定节点 false：不启动
 enable_pitch_calibration: false

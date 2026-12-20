@@ -7,5 +7,6 @@
     baud_rate: 115200  # 波特率 921600, 115200, 19200, 9600, 4800, 2400, 1200, 300
     protocol: "infantry"  # ProtocolInfantry: infantry , DefaultProtocol: hero air , ProtocolSentry: sentry
     enemy_color: "red"  # 敌方颜色：red / blue，覆盖电控上行的颜色字段，可用 ros2 param set 在线修改
+    max_angle_jump_deg: 10.0  # 相邻帧 pitch/yaw 跳变超过该值(°)视为坏帧丢弃
     enable_data_print: false # 改为true将会打印从串口读出来的16进制数据
 

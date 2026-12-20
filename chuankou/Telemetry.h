@@ -125,4 +125,20 @@ typedef struct
 
 extern Telemetry_ChassisNav_Typedef Telemetry_ChassisNav;
 
+/* ==================== 视觉自瞄指令（下行 0xEC 解析结果） ====================
+ * [2] fire；[3..6] pitch float °；[7..10] yaw float °；[11..14] distance float m。
+ * 无目标时视觉以 250Hz 发 pitch=0/yaw=0/distance=-1：distance<0 必须忽略，勿拉云台到 0°。 */
+#define TELEMETRY_FUNC_AUTO_AIM     0xECU
+
+typedef struct
+{
+    uint8_t  fire;               /* 1 = 建议开火 */
+    float    pitch_deg;          /* 目标绝对俯仰角 °（0°=水平） */
+    float    yaw_deg;            /* 目标绝对航向角 ° */
+    float    distance;           /* 目标距离 m（<0 = 无目标） */
+    volatile uint8_t updated;    /* 1 = 有新有效指令（消费方读后清零） */
+} Telemetry_AutoAim_Typedef;
+
+extern Telemetry_AutoAim_Typedef Telemetry_AutoAim;
+
 #endif /* TELEMETRY_H */

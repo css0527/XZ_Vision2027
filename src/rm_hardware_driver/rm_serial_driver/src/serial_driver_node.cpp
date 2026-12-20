@@ -17,7 +17,9 @@
 
 #include <tf2/LinearMath/Matrix3x3.h>
 // std
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -49,6 +51,8 @@ void SerialDriverNode::init() {
   bool enable_data_print = this->declare_parameter("enable_data_print", false);
   // 敌方颜色由配置文件指定，覆盖电控上行的颜色字段
   this->declare_parameter("enemy_color", "red");
+  // 上行姿态坏帧过滤：相邻有效帧允许的最大角度跳变（°）
+  max_angle_jump_deg_ = this->declare_parameter("max_angle_jump_deg", 10.0);
   // Create Protocol
   protocol_ = ProtocolFactory::createProtocol(protocol_type, port_name, enable_data_print);
   if (protocol_ == nullptr) {
@@ -100,6 +104,10 @@ void SerialDriverNode::listenLoop() {
   rm_interfaces::msg::SerialReceiveData receive_data;
   while (rclcpp::ok()) {
     if (protocol_->receive(receive_data)) {
+      // 协议无校验，丢弃姿态明显异常的坏帧，避免污染 TF
+      if (!isAttitudeValid(receive_data.pitch, receive_data.yaw)) {
+        continue;
+      }
       receive_data.header.stamp = this->now() + rclcpp::Duration::from_seconds(timestamp_offset_);
       receive_data.header.frame_id = target_frame_;
       receive_data.mode = enemyColorToMode(this->get_parameter("enemy_color").as_string());
@@ -148,6 +156,39 @@ void SerialDriverNode::listenLoop() {
     //   std::this_thread::sleep_for(std::chrono::milliseconds(50));
     // }
   }
+}
+
+bool SerialDriverNode::isAttitudeValid(const float pitch_deg, const float yaw_deg) {
+  // 绝对范围检查：NaN/Inf、超出物理范围直接丢弃
+  if (!std::isfinite(pitch_deg) || !std::isfinite(yaw_deg) || std::abs(pitch_deg) > 90.0F ||
+      std::abs(yaw_deg) > 180.0F) {
+    ++rejected_frame_count_;
+    return false;
+  }
+  if (has_last_attitude_) {
+    const double pitch_jump = std::abs(pitch_deg - last_pitch_deg_);
+    // yaw 在 ±180° 回绕，取最短角距离
+    double yaw_jump = std::fmod(std::abs(yaw_deg - last_yaw_deg_), 360.0);
+    yaw_jump = std::min(yaw_jump, 360.0 - yaw_jump);
+    const bool jumped = pitch_jump > max_angle_jump_deg_ || yaw_jump > max_angle_jump_deg_;
+    // 连续拒绝过多说明基准本身是坏帧或云台确实快速转动，此时接受新值重新建立基准
+    if (jumped && consecutive_rejects_ < MAX_CONSECUTIVE_REJECTS) {
+      ++consecutive_rejects_;
+      ++rejected_frame_count_;
+      return false;
+    }
+  }
+  has_last_attitude_ = true;
+  last_pitch_deg_ = pitch_deg;
+  last_yaw_deg_ = yaw_deg;
+  consecutive_rejects_ = 0;
+  if (rejected_frame_count_ > 0 && ++accepted_since_report_ >= 1000) {
+    FYT_WARN("serial_driver", "Rejected {} bad attitude frames in last 1000 frames",
+             rejected_frame_count_);
+    rejected_frame_count_ = 0;
+    accepted_since_report_ = 0;
+  }
+  return true;
 }
 
 uint8_t SerialDriverNode::enemyColorToMode(const std::string &enemy_color) {

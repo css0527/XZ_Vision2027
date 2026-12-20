@@ -68,6 +68,15 @@ public:
    */
   static uint8_t enemyColorToMode(const std::string &enemy_color);
 
+  /**
+   * @brief 判断一帧电控上行姿态是否可信，并在可信时更新跳变检测基准。
+   * @param pitch_deg 上行 pitch，单位 °，抬头为正。
+   * @param yaw_deg 上行 yaw，单位 °，回绕到 [-180, 180]。
+   * @return true 表示该帧可用于发布 TF；false 表示判定为坏帧应丢弃。
+   * @note 仅在串口接收线程中调用，内部状态非线程安全。
+   */
+  bool isAttitudeValid(float pitch_deg, float yaw_deg);
+
 private:
   // Heartbeat
   qd::HeartBeatPublisher::SharedPtr heartbeat_;
@@ -77,6 +86,16 @@ private:
   std::unique_ptr<protocol::Protocol> protocol_;
 
   std::string target_frame_;
+
+  // 上行姿态坏帧过滤状态（仅接收线程访问）
+  static constexpr int MAX_CONSECUTIVE_REJECTS = 10;
+  double max_angle_jump_deg_ = 10.0;
+  bool has_last_attitude_ = false;
+  float last_pitch_deg_ = 0.0F;
+  float last_yaw_deg_ = 0.0F;
+  int consecutive_rejects_ = 0;
+  int rejected_frame_count_ = 0;
+  int accepted_since_report_ = 0;
 
   // Subscriptions
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;

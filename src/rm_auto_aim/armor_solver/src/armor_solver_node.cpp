@@ -198,7 +198,21 @@ void ArmorSolverNode::timerCallback() {
         return;
     }
 
-    if (armor_target_.tracking) {
+    // 图像断流时 armor_target_ 不再更新，继续外推会把云台带偏；超过丢失阈值视为无目标
+    const double target_age = (this->now() - rclcpp::Time(armor_target_.header.stamp)).seconds();
+    const bool target_stale = target_age > lost_time_thres_;
+    if (armor_target_.tracking && target_stale) {
+        RCLCPP_WARN_THROTTLE(
+            this->get_logger(),
+            *this->get_clock(),
+            1000,
+            "Target is stale (%.3fs > %.3fs), stop sending aim command",
+            target_age,
+            lost_time_thres_
+        );
+    }
+
+    if (armor_target_.tracking && !target_stale) {
         try {
             rclcpp::Time solve_start_time = this->now();
             FYT_DEBUG(

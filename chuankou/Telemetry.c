@@ -46,6 +46,7 @@ Telemetry_Info_Typedef Telemetry_Info;
 /* ===== 下行（视觉 -> 电控）接收状态 ===== */
 Telemetry_Downlink_Typedef Telemetry_Downlink;
 Telemetry_ChassisNav_Typedef Telemetry_ChassisNav;
+Telemetry_AutoAim_Typedef Telemetry_AutoAim;
 static uint8_t s_rx_buf[TELEMETRY_FRAME_LEN];   /* 下行组帧缓冲 */
 static uint8_t s_rx_count = 0u;                 /* 已收字节数（0 = 等帧头 0xFF） */
 
@@ -54,6 +55,7 @@ static uint8_t s_rx_count = 0u;                 /* 已收字节数（0 = 等帧�
 
 __attribute__((section(".RAM_D2"), aligned(32)))
 static uint8_t s_uart7_rx_buf[TELEMETRY_RX_BUF_SIZE];   /* UART7 IDLE+DMA 接收 */
+static uint16_t s_rx_last_pos = 0u;   /* UART7 环形 DMA 上次处理到的写位置 */
 
 __attribute__((section(".RAM_D2"), aligned(32)))
 static uint8_t s_uart7_tx_buf[TELEMETRY_FRAME_LEN];     /* UART7 DMA 发送 */
@@ -62,18 +64,36 @@ static void Telemetry_Uart_StartRx(void)
 {
     if (huart7.hdmarx == NULL) return;
 
+    s_rx_last_pos = 0u;   /* DMA 从头开始写 */
     SCB_CleanInvalidateDCache_by_Addr((uint32_t *)s_uart7_rx_buf, TELEMETRY_RX_BUF_SIZE);
     (void)HAL_UARTEx_ReceiveToIdle_DMA(&huart7, s_uart7_rx_buf, TELEMETRY_RX_BUF_SIZE);
     __HAL_DMA_DISABLE_IT(huart7.hdmarx, DMA_IT_HT);
 }
 
-/* UART7 IDLE+DMA 接收回调（由 bsp_uart.c 的 HAL_UARTEx_RxEventCallback 转发进来） */
+/* UART7 IDLE+DMA 接收回调（由 bsp_uart.c 的 HAL_UARTEx_RxEventCallback 转发进来）。
+ * DMA 是环形模式：size 是 DMA 当前的写位置（从缓冲首累计、会回绕），不是本次新增字节数。
+ * 所以记住上次处理位置，只把"新到的那一段"交给解析器，避免旧数据被反复解析、帧对齐被打乱。 */
 void Telemetry_OnUart7Rx(uint16_t size)
 {
-    if (size == 0u || size > TELEMETRY_RX_BUF_SIZE) return;
+    if (size > TELEMETRY_RX_BUF_SIZE) return;
 
     SCB_InvalidateDCache_by_Addr((uint32_t *)s_uart7_rx_buf, TELEMETRY_RX_BUF_SIZE);
-    Telemetry_OnRx(s_uart7_rx_buf, size);
+
+    if (size > s_rx_last_pos)
+    {
+        /* 正常前进：处理 [s_rx_last_pos, size) */
+        Telemetry_OnRx(&s_uart7_rx_buf[s_rx_last_pos], size - s_rx_last_pos);
+    }
+    else if (size < s_rx_last_pos)
+    {
+        /* 回绕：先处理尾段 [s_rx_last_pos, 缓冲尾)，再处理头段 [0, size) */
+        Telemetry_OnRx(&s_uart7_rx_buf[s_rx_last_pos], TELEMETRY_RX_BUF_SIZE - s_rx_last_pos);
+        Telemetry_OnRx(s_uart7_rx_buf, size);
+    }
+    /* size == s_rx_last_pos：没有新数据，跳过 */
+
+    /* 写位置到缓冲末尾时等价于回绕到 0 */
+    s_rx_last_pos = (size == TELEMETRY_RX_BUF_SIZE) ? 0u : size;
 }
 
 void Telemetry_Init(void)
@@ -89,6 +109,7 @@ void Telemetry_Init(void)
     s_rx_count = 0u;
     memset(&Telemetry_Downlink, 0, sizeof(Telemetry_Downlink));
     memset(&Telemetry_ChassisNav, 0, sizeof(Telemetry_ChassisNav));
+    memset(&Telemetry_AutoAim, 0, sizeof(Telemetry_AutoAim));
 
     /* 启动 UART7 视觉下行接收（IDLE + DMA 循环） */
     Telemetry_Uart_StartRx();
@@ -193,6 +214,29 @@ static void Telemetry_ChassisNav_Parse(const uint8_t frame[TELEMETRY_FRAME_LEN])
     Telemetry_ChassisNav.updated = 1u;
 }
 
+/* 解析 0xEC 自瞄指令：
+ *   [2]      fire    1 = 建议开火
+ *   [3..6]   pitch   float °  目标绝对俯仰角
+ *   [7..10]  yaw     float °  目标绝对航向角
+ *   [11..14] distance float m 目标距离
+ * 无目标帧 distance<0：整帧忽略，绝不能用 pitch=0/yaw=0 拉云台到 0°。 */
+static void Telemetry_AutoAim_Parse(const uint8_t frame[TELEMETRY_FRAME_LEN])
+{
+    float pitch, yaw, distance;
+
+    memcpy(&pitch,    &frame[3],  sizeof(float));
+    memcpy(&yaw,      &frame[7],  sizeof(float));
+    memcpy(&distance, &frame[11], sizeof(float));
+
+    if (distance < 0.0f) return;   /* 无目标：忽略，不更新 */
+
+    Telemetry_AutoAim.fire      = frame[2];
+    Telemetry_AutoAim.pitch_deg = pitch;
+    Telemetry_AutoAim.yaw_deg   = yaw;
+    Telemetry_AutoAim.distance  = distance;
+    Telemetry_AutoAim.updated   = 1u;
+}
+
 static void Telemetry_Downlink_Accept(const uint8_t frame[TELEMETRY_FRAME_LEN])
 {
     Telemetry_Downlink.function_code = frame[TELEMETRY_DOWNLINK_OFF_FUNC];
@@ -203,6 +247,10 @@ static void Telemetry_Downlink_Accept(const uint8_t frame[TELEMETRY_FRAME_LEN])
     {
     case TELEMETRY_FUNC_CHASSIS_NAV:   /* 0xED 底盘导航数据 */
         Telemetry_ChassisNav_Parse(frame);
+        break;
+
+    case TELEMETRY_FUNC_AUTO_AIM:      /* 0xEC 自瞄指令 */
+        Telemetry_AutoAim_Parse(frame);
         break;
 
     default:
