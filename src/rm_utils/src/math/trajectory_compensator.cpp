@@ -21,7 +21,7 @@
 
 #include <ceres/ceres.h>
 
-namespace qd {
+namespace xz {
 namespace {
 
 constexpr double kPitchLimit = M_PI / 2.5; // 最大仰角限制 72 deg
@@ -323,4 +323,4 @@ double CeresCompensator::getFlyingTime(const Eigen::Vector3d &target_position) c
 
   return -std::log(remaining_ratio) / r;
 }
-}  // namespace qd
+}  // namespace xz

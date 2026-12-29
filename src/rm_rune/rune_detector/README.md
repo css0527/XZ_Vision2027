@@ -4,7 +4,7 @@ FYT视觉24赛季能量机关识别ROS2包。从图像中识别出能量机关�
 
 OpenVINO推理部分参考了[rm_vision-OpenVINO](https://github.com/Ericsii/rm_vision-OpenVINO)
 
-## qd::rune::RuneDetectorNode
+## xz::rune::RuneDetectorNode
 
 能量机关识别器节点，订阅图像话题，调用OpenVINO进行网络推理，定位出能量机关的五个关键点
 

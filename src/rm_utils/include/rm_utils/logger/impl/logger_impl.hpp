@@ -31,7 +31,7 @@
 #include "rm_utils/logger/impl/writer.hpp"
 #include "rm_utils/logger/types.hpp"
 
-namespace qd::logger {
+namespace xz::logger {
 
 namespace internal {
     class Logger {
@@ -102,5 +102,5 @@ namespace internal {
     };
 } // namespace internal
 
-} // namespace qd::logger
+} // namespace xz::logger
 #endif // RM_UTILS_LOGGER_LOGGER_IMPL_HPP_

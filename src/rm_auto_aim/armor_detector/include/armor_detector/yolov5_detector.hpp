@@ -16,7 +16,7 @@
 #include "armor_detector/types.hpp"
 #include "rm_interfaces/msg/debug_yolos.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 class Yolov5Detector: public Detector {
 public:
     struct Yolov5Params {
@@ -77,6 +77,6 @@ private:
     double sigmoid(double x);
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 
 #endif //ARMOR_DETECTOR_YOLOV5_DETECTOR_HPP_

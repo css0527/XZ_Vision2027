@@ -18,7 +18,7 @@
 
 #include <string>
 
-namespace qd {
+namespace xz {
 
 enum class EnemyColor {
   RED = 0,
@@ -77,5 +77,5 @@ enum class TrackerState {
     TEMP_LOST = 3,
 };
 
-}  // namespace qd
+}  // namespace xz
 #endif

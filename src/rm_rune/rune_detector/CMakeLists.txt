@@ -41,7 +41,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
     )
 
 rclcpp_components_register_node(${PROJECT_NAME}
-  PLUGIN qd::rune::RuneDetectorNode
+  PLUGIN xz::rune::RuneDetectorNode
   EXECUTABLE rune_detector_node
 )
 

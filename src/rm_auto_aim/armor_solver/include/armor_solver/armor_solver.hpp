@@ -38,7 +38,7 @@
 #include "rm_utils/math/math.hpp"
 #include "rm_utils/math/trajectory_compensator.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 constexpr int N_X = 9;
 using State = Eigen::Matrix<double, N_X, 1>; // 用于存放装甲板信息
@@ -222,6 +222,24 @@ private:
 
     bool aim_cmp(const ShootState& aim_a, const ShootState& aim_b);
 
+    /**
+     * @brief 判断若此刻开火，子弹到达时是否有装甲板正好经过当前瞄准点。
+     * @param impact_state_vec 各装甲板预测到“此刻发出开火指令后子弹命中时刻”的状态（odom 系），
+     *        即已包含识别延迟、controller_delay 与弹道飞行时间。
+     * @param aim_ypd 当前下发给云台的瞄准点（odom 系，yaw/pitch 为弧度，distance 为米），
+     *        已包含弹道与手动补偿。
+     * @param gimbal_rpy 当前云台姿态（odom 系，弧度）。
+     * @param error_rate 允许误差率，1 表示整块小装甲板大小。
+     * @return 至少有一块朝向我方的装甲板在命中时刻位于误差范围内时返回 true。
+     * @note 用于 top2 等板模式的开火时机门控，避免装甲板间隙时空打。
+     */
+    bool armor_at_aim_on_impact(
+        const std::vector<State>& impact_state_vec,
+        const YpdCoord& aim_ypd,
+        const Eigen::Vector3d& gimbal_rpy,
+        double error_rate
+    );
+
 private:
     Eigen::Vector3d gimbal_rpy_; // 当前云台姿态
 
@@ -236,6 +254,7 @@ private:
 
     double max_orientation_angle[3]; // 允许直接击打范围
     double max_out_error[3]; // 允许的误差
+    double top2_timing_error_ = 1.0; // top2 等板模式开火时机门控的误差率，1 为整块小装甲板
     double activate_threshold[3]; // 进入更高等级的阈值
     double deactivate_threshold[3]; // 进入更低等级的阈值
 
@@ -254,5 +273,5 @@ private:
     bool use_armor_top_ = false;
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 #endif // ARMOR_SOLVER_SOLVER_HPP_

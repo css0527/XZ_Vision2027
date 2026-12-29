@@ -2,7 +2,7 @@
 
 FYT视觉24赛季能量机关解算和预测ROS2包。
 
-## qd::rune::RuneSolverNode
+## xz::rune::RuneSolverNode
 
 1. 计算能量机关的三维坐标
 2. 对坐标进行卡尔曼滤波消除抖动

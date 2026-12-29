@@ -13,7 +13,7 @@
 // OpenCV
 #include <opencv2/core.hpp>
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 class Detector {
 public:
     virtual ~Detector() = default;
@@ -28,6 +28,6 @@ protected:
     std::vector<Armor> armors_;
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 
 #endif // ARMOR_DETECTOR_DETECTOR_HPP_

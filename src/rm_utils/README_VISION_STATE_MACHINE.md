@@ -1,169 +1,40 @@
 # Vision State Machine 使用说明
 
-## 概述
+`xz::utils::VisionStateMachine` 是同一进程内共享的状态机，管理相机、视觉模式、跟踪状态和最新一帧识别结果。与 QD_Vision2026 相比，XZ_Vision2027 改变了默认的取图路径，保留了识别到解算的共享帧机制。
 
-`VisionStateMachine` 是一个静态单例状态机类，用于管理视觉系统的所有状态和相机资源。它集成了以下功能：
+## 相机输入
 
-1. **双相机管理**：管理6mm和8mm两个相机，根据目标距离自动切换
-2. **模式切换**：管理视觉模式（自瞄红/蓝、小符、大符等）
-3. **跟踪状态管理**：管理跟踪器状态（LOST, DETECTING, TRACKING, TEMP_LOST）
-4. **线程安全的图像获取**：提供线程安全的图像和相机内参访问接口
-5. **配置管理**：支持通过配置文件或ROS2参数配置所有参数
+[启动参数](../rm_bringup/config/launch_params.yaml)中的 `use_state_machine_camera` 决定谁负责取图。以下对比针对物理相机，不包括视频和回放。
 
-## 主要特性
+| 设置 | 初始化相机的节点 | [识别节点](../rm_auto_aim/armor_detector/src/armor_detector_node.cpp)如何取图 |
+| :--- | :--- | :--- |
+| `false`（XZ 默认） | [HikCameraNode](../rm_hardware_driver/hik-camera/src/hik_camera_node.cpp) 通过状态机初始化近距相机 | `imageCallback()` 订阅 `image_raw`，使用 `camera_info` 中的内参 |
+| `true`（QD 默认） | `ArmorDetectorNode` 通过状态机分别初始化近距和远距相机 | `image_callback()` 在线程中直接调用状态机取图，不启动单独的相机节点 |
 
-### 1. 静态单例模式
-确保整个系统中只有一个状态机实例，所有识别节点共享同一个状态机。
-
-### 2. 相机集成
-- 不再需要单独的hik-camera节点
-- 相机直接集成在状态机中
-- 支持双相机（6mm和8mm）自动切换
-
-### 3. 智能相机切换
-- 默认使用6mm相机
-- 当目标距离超过阈值时，自动切换到8mm相机以获得更好的PnP精度
-- 当目标丢失或距离过近时，自动切换回6mm相机
-
-### 4. 线程安全
-- 所有状态访问都是线程安全的
-- 图像和相机内参的读写使用互斥锁保护
-
-## 使用方法
-
-### 1. 初始化状态机
-
-在识别节点中初始化状态机：
+两条路径都使用状态机。`initialize()` 读取配置，`initializeCamera()` 打开指定相机并加载内参。当前相机节点使用 ROS 2 参数，调用过程可简化为：
 
 ```cpp
-#include "rm_utils/vision_state_machine.hpp"
-
-// 在节点构造函数中
-auto& state_machine = qd::utils::VisionStateMachine::getInstance();
-if (!state_machine.initialize(this, "path/to/config.yaml")) {
-    RCLCPP_FATAL(this->get_logger(), "Failed to initialize vision state machine!");
+auto& state_machine = xz::utils::VisionStateMachine::getInstance();
+if (!state_machine.initialize(this) ||
+    !state_machine.initializeCamera(xz::utils::CameraType::CAMERA_NEAR_RANGE)) {
+    RCLCPP_FATAL(this->get_logger(), "Failed to initialize camera");
     return;
 }
 ```
 
-或者使用ROS2参数（不提供配置文件）：
+采集时调用 `getCurrentImage(image, camera_info, timestamp)`，同时取得图像、内参和采集时间。标定与取图参数见[识别说明](../rm_auto_aim/armor_detector/README.md)。
 
-```cpp
-auto& state_machine = qd::utils::VisionStateMachine::getInstance();
-if (!state_machine.initialize(this)) {
-    RCLCPP_FATAL(this->get_logger(), "Failed to initialize vision state machine!");
-    return;
-}
-```
+## 识别到解算：只保留最新一帧
 
-### 2. 获取图像
+[状态机](src/vision_state_machine.cpp)只保存一个待处理的 `ArmorFrame`，不是逐帧排队。若解算尚未取走上一帧，新帧会覆盖它，避免历史图像积压。帧头、装甲板、图像和内参一起传递，保证解算与重投影使用同一帧的数据。
 
-在识别节点的图像回调中，从状态机获取图像：
-
-```cpp
-void imageCallback() {
-    sensor_msgs::msg::Image image;
-    sensor_msgs::msg::CameraInfo camera_info;
-    
-    if (state_machine.getCurrentImage(image, camera_info)) {
-        // 使用图像和相机内参进行识别
-        // ...
-    }
-}
-```
-
-### 3. 更新状态
-
-#### 设置视觉模式（通常在串口节点的SetMode服务回调中）
-
-```cpp
-void setModeCallback(const std::shared_ptr<rm_interfaces::srv::SetMode::Request> request,
-                     std::shared_ptr<rm_interfaces::srv::SetMode::Response> response) {
-    VisionMode mode = static_cast<VisionMode>(request->mode);
-    state_machine.setVisionMode(mode);
-    response->success = true;
-}
-```
-
-#### 更新跟踪器状态（在armor_solver中）
-
-```cpp
-// 在tracker更新后
-if (tracker_->tracker_state == Tracker::LOST) {
-    state_machine.setTrackerState(qd::utils::TrackerState::LOST);
-} else if (tracker_->tracker_state == Tracker::DETECTING) {
-    state_machine.setTrackerState(qd::utils::TrackerState::DETECTING);
-} else if (tracker_->tracker_state == Tracker::TRACKING) {
-    state_machine.setTrackerState(qd::utils::TrackerState::TRACKING);
-} else if (tracker_->tracker_state == Tracker::TEMP_LOST) {
-    state_machine.setTrackerState(qd::utils::TrackerState::TEMP_LOST);
-}
-```
-
-#### 更新目标距离（用于相机切换判断）
-
-```cpp
-// 在armor_solver中，计算目标距离后
-double distance = calculateTargetDistance(target);
-state_machine.updateTargetDistance(distance);
-```
-
-### 4. 检查是否应该进行识别
-
-```cpp
-if (state_machine.shouldDetect()) {
-    // 进行识别
-} else {
-    // 跳过识别
-}
-```
-
-## 配置
-
-### 方式1：使用YAML配置文件
-
-创建配置文件（参考 `config/vision_state_machine_config.yaml.example`）：
-
-```yaml
-camera_6mm:
-  device_serial_number: "DA1564615"
-  camera_info_url: "package://rm_bringup/config/camera_info.yaml"
-  camera_name: "camera_6mm"
-  target_frame: "camera_optical_frame"
-  acquisition_frame_rate: 200.0
-  exposure_time: 1800.0
-  gain: 1.0
-  pixel_format: "BayerRG8"
-  adc_bit_depth: "ADCBitDepth_8"
-  switch_to_8mm_distance: 5.0
-  switch_to_6mm_distance: 3.0
-
-camera_8mm:
-  device_serial_number: "DA1041822"
-  camera_info_url: "package://rm_bringup/config/camera_info_copy.yaml"
-  camera_name: "camera_8mm"
-  target_frame: "camera_optical_frame2"
-  acquisition_frame_rate: 200.0
-  exposure_time: 1800.0
-  gain: 1.0
-  pixel_format: "BayerRG8"
-  adc_bit_depth: "ADCBitDepth_8"
-  switch_to_8mm_distance: 5.0
-  switch_to_6mm_distance: 3.0
-```
-
-### 方式2：使用ROS2参数
-
-在launch文件或节点参数中设置：
-
-```yaml
-camera_6mm:
-  device_serial_number: "DA1564615"
-  camera_info_url: "package://rm_bringup/config/camera_info.yaml"
-  # ... 其他参数
-```
+- 识别节点调用 `publishArmorFrame()` 写入结果，递增 `sequence` 并通知等待线程。即使没有识别到装甲板，也可以传入空列表。
+- [解算线程](../rm_auto_aim/armor_solver/src/armor_solver_node.cpp)调用 `waitAndPopLatestArmorFrame()`，成功后取走并清空这一帧。默认等待 50 ms，超时后继续等待，不产生空观测。
+- 因此，**空观测与断流不同**。前者会推进跟踪器的丢失计数，后者不会。XZ 在解算定时器中另做[目标超时检查](../rm_auto_aim/armor_solver/README.md)，不把一次等待超时当作目标丢失。
 
 ## 状态说明
+
+`armor_detector/set_mode` 的回调根据自瞄红、蓝模式调用 `setVisionMode()`。仅这两种模式下 `shouldDetect()` 返回 `true`。跟踪器通过 `setTrackerState()` 同步跟踪状态。
 
 ### VisionMode（视觉模式）
 - `AUTO_AIM_RED`: 自瞄红
@@ -180,44 +51,48 @@ camera_6mm:
 - `TEMP_LOST`: 短暂丢失目标，通过预测继续跟踪
 
 ### CameraType（相机类型）
-- `CAMERA_6MM`: 6mm相机
-- `CAMERA_8MM`: 8mm相机
+- `CAMERA_NEAR_RANGE`：近距相机，参数前缀 `camera_6mm`。
+- `CAMERA_FAR_RANGE`：远距相机，参数前缀 `camera_8mm`。
 
-## 相机切换逻辑
+## 双相机切换条件
 
-1. **默认状态**：使用6mm相机
-2. **切换到8mm**：当目标距离 > `switch_to_8mm_distance` 时
-3. **切换回6mm**：
-   - 当目标距离 < `switch_to_6mm_distance` 时
-   - 当跟踪状态变为 `LOST` 时
+`updateTargetDistance()` 写入目标距离，`setTrackerState()` 更新跟踪状态。两者都会触发 `updateCameraSwitchLogic()`：
 
-## 注意事项
+1. 初始使用近距相机。未丢失目标且距离大于 `camera_6mm.switch_to_8mm_distance` 时，尝试切至远距相机。
+2. 距离小于 `camera_8mm.switch_to_6mm_distance` 或状态为 `LOST` 时，尝试切回近距相机。目标相机未初始化时保持当前相机。
 
-1. **单例模式**：确保整个系统中只有一个状态机实例
-2. **线程安全**：所有状态访问都是线程安全的，可以在多线程环境中使用
-3. **相机SDK依赖**：需要hik-camera包的SDK，确保SDK路径正确配置
-4. **初始化顺序**：状态机必须在识别节点启动时初始化
-5. **图像获取**：`getCurrentImage()` 返回的是当前激活相机的图像
+**当前自瞄链路不按距离自动切换。** 默认只打开近距相机，且当前 `armor_solver` 未调用 `updateTargetDistance()`。仅将取图开关改为 `true` 不等于已经接入距离更新。
 
-## 集成到现有代码
+## 配置
 
-### armor_detector节点
+默认使用[相机节点参数](../rm_bringup/config/node_params/camera_driver_params.yaml)，由 `initialize(this)` 读取 ROS 2 参数。若在代码中显式调用 `initialize(this, config_path)`，则由 `loadConfig()` 读取独立 YAML，格式如下。示例值不代表当前实车参数。
 
-1. 移除hik-camera节点的订阅
-2. 在节点初始化时初始化状态机
-3. 从状态机获取图像和相机内参
-4. 在SetMode回调中更新视觉模式
+```yaml
+camera_6mm:
+  device_serial_number: "DA1564615"
+  camera_info_url: "package://rm_bringup/config/camera_info.yaml"
+  camera_name: "camera_6mm"
+  target_frame: "camera_optical_frame"
+  acquisition_frame_rate: 200.0
+  exposure_time: 1800.0
+  gain: 1.0
+  pixel_format: "BayerRG8"
+  adc_bit_depth: "ADCBitDepth_8"
+  cvt_quality: 1
+  switch_to_8mm_distance: 5.0
+  switch_to_6mm_distance: 3.0
 
-### armor_solver节点
-
-1. 在tracker更新后同步跟踪状态到状态机
-2. 更新目标距离到状态机
-3. 从状态机获取相机内参（如果需要）
-
-## 故障排除
-
-1. **相机初始化失败**：检查相机序列号是否正确，相机是否连接
-2. **图像获取失败**：确保状态机已正确初始化，检查相机是否正常运行
-3. **相机切换不工作**：检查距离阈值配置，确保`updateTargetDistance()`被正确调用
-
-
+camera_8mm:
+  device_serial_number: "DA1041822"
+  camera_info_url: "package://rm_bringup/config/camera_info.yaml"
+  camera_name: "camera_8mm"
+  target_frame: "camera_optical_frame2"
+  acquisition_frame_rate: 200.0
+  exposure_time: 1800.0
+  gain: 1.0
+  pixel_format: "BayerRG8"
+  adc_bit_depth: "ADCBitDepth_8"
+  cvt_quality: 1
+  switch_to_8mm_distance: 5.0
+  switch_to_6mm_distance: 3.0
+```

@@ -43,7 +43,7 @@
 #include "rm_utils/vision_state_machine.hpp"
 #include <rm_utils/math/math.hpp>
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 constexpr double OUTPOST_SPEED = 0.8 * M_PI;
 constexpr double OUTPOST_RADIUS = 553. / 2. * 1e-3; // 553mm 直径
@@ -102,9 +102,9 @@ private:
     int lost_count_;
 
     // 状态机
-    qd::utils::VisionStateMachine& state_machine_;
+    xz::utils::VisionStateMachine& state_machine_;
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 
 #endif // ARMOR_SOLVER_ARMOR_TRACKER_HPP_

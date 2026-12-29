@@ -79,7 +79,7 @@ public:
 
 private:
   // Heartbeat
-  qd::HeartBeatPublisher::SharedPtr heartbeat_;
+  xz::HeartBeatPublisher::SharedPtr heartbeat_;
 
   std::unique_ptr<std::thread> listen_thread_;
   // Protocol

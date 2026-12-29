@@ -22,7 +22,7 @@
 #include <tuple>
 #include <vector>
 
-namespace qd {
+namespace xz {
 
 class TrajectoryCompensator {
 public:
@@ -115,5 +115,5 @@ private:
   ~CompensatorFactory() = delete;
 };
 
-}  // namespace qd
+}  // namespace xz
 #endif

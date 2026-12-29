@@ -23,7 +23,7 @@
 #include "rm_utils/logger/impl/global_mutex.hpp"
 #include "rm_utils/logger/types.hpp"
 
-namespace qd::logger {
+namespace xz::logger {
 
 namespace internal {
 
@@ -73,4 +73,4 @@ std::string Logger::getLocalTime() {
   return ss.str();
 }
 }  // namespace internal
-}  // namespace qd::logger
+}  // namespace xz::logger

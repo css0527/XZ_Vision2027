@@ -18,7 +18,7 @@
 
 #include "armor_solver/armor_tracker.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 Tracker::Tracker(double max_match_distance, double max_match_yaw_diff):
     tracker_state(TrackerState::LOST),
     tracked_id(std::string("")),
@@ -31,7 +31,7 @@ Tracker::Tracker(double max_match_distance, double max_match_yaw_diff):
     max_match_yaw_diff_(max_match_yaw_diff),
     detect_count_(0),
     lost_count_(0),
-    state_machine_(qd::utils::VisionStateMachine::getInstance()) {}
+    state_machine_(xz::utils::VisionStateMachine::getInstance()) {}
 
 void Tracker::init(const Armors::SharedPtr& armors_msg) noexcept {
     if (armors_msg->armors.empty()) {
@@ -378,4 +378,4 @@ void Tracker::updateTracker(bool matched) noexcept {
     state_machine_.setTrackerState(tracker_state);
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

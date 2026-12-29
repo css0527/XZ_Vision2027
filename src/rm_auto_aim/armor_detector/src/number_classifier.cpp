@@ -40,7 +40,7 @@
 #include "armor_detector/number_classifier.hpp"
 #include "armor_detector/types.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 NumberClassifier::NumberClassifier(
     const std::string& model_path,
     const std::string& label_path,
@@ -156,4 +156,4 @@ void NumberClassifier::eraseIgnoreClasses(std::vector<Armor>& armors) noexcept {
     );
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

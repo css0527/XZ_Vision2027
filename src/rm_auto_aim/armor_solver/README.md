@@ -1,117 +1,83 @@
 # armor_solver
 
-## qd::ArmorSolverNode
+装甲板跟踪与解算节点。沿用 QD_Vision2026 的三分法、整车 EKF、分级选板和弹道预测。XZ_Vision2027 主要改了两个判断：**等板时是否建议开火，断流后是否还使用上一帧目标**。
 
-装甲板识别节点
+## 一、`top2` 等板时的开火判定
 
-### 发布话题 
+高速旋转时，云台可以不追着每块装甲板转，而是瞄准一个等待点，让装甲板转入视线。此时，**云台已经对准等待点，不等于弹丸到达时那里有板**。
 
-* `armor_solver/target` (`rm_interfaces/msg/Target`) - 整车估计的状态
-* `armor_solver/measurement` (`rm_interfaces/msg/Measurement`) - EKF的输入观测量
-* `armor_solver/cmd_gimbal` (`rm_interfaces/msg/GimbalCmd`) - 云台控制指令
+### 上游如何判断
 
-### 订阅话题
+[Solver::get_aim](src/armor_solver.cpp) 对每块板做两次落点预测，两次都由 `solve_impact_state()` 迭代求解飞行时间：
 
-*  `armor_detector/armors` (`rm_interfaces/msg/Armors`) - 识别到的装甲板信息
+| 预测结果 | 飞行时间以外的延迟 | 用途 |
+| :--- | :--- | :--- |
+| `hit_state_vec` | 当前时间 − 目标帧时间戳 + `predict2send_delay` | 选出当前瞄准点 |
+| `command_hit_state_vec` | 在上一行的基础上再加 `controller_delay` | 估计现在发出开火指令，弹丸到达时各块板的位置，再选出对应的瞄准点 |
 
-  
-### 参数 
+上游的 `isSuggestFire()` 检查云台与当前瞄准点的偏差，以及两个瞄准点之间的偏差。等板时，两次选出的都可能是同一个等待点。即使预测到达时刻恰好落在两块板之间，这两项检查也可能通过。
 
-* `debug` (`bool`, default: false) - 是否开启调试模式
-* `target_frame` (`string`, default: "odom") - 目标坐标系
-* `ekf.sigma2_q_xyz` (`double`, default: 0.05) - 状态转移噪声方差 (x,y,z)
-* `ekf.sigma2_q_yaw` (`double`, default: 1.0) - 状态转移噪声方差 (yaw)
-* `ekf.sigma2_q_r` (`double`, default: 80.0) - 状态转移噪声方差 (r)
-* `r_xyz_factor` (`double`, default: 1.0) - 位置观测噪声方差系数 (x,y,z)
-* `r_yaw_factor` (`double`, default: 1.0) - 位置观测噪声方差系数 (yaw)
-* `tracker.max_match_distance` (`double`, default: 0.5) - 两帧间目标可匹配的最大距离
-* `tracker.max_match_yaw_diff` (`double`, default: 0.5) - 两帧间目标同一块装甲板可匹配的最大yaw角差（大于这个值则认为装甲板发生跳变）
-* `tracker.tracking_thres` (`int`, default: 2) - `DETECTING` 状态进入 `TRACKING` 状态需要连续识别到的帧数
-* `tracker.lost_thres` (`double`, default: 1.0) - `TRACKING` 状态进入 `LOST` 状态需要连续丢失的时间（s）
-* `solver.prediction_delay` (`double`, default: 0.0) - 预测延迟时间（s），会影响选版
-* `solver.controller_delay` (`double`, default: 0.0) - 控制延迟时间（s），不会影响选版
-* `solver.max_tracking_v_yaw` (`double`, default: 60.0) - 转速大于这个值时，瞄准中心
-* `solver.side_angle` (`double`, default: 15.0) - 跳转到下一装甲板的角度阈值,越大越容易切板
-* `solver.bullet_speed` (`double`, default: 25.0) - 子弹速度
-* `solver.bullet_speed_filter_alpha` (`double`, default: 0.2) - 弹速一阶低通滤波系数，越小越平滑
-* `solver.gravity` (`double`, default: 9.8) - 重力加速度
-* `solver.compensator_type` (`string`, default: "ideal") - 补偿器类型，可选 `ideal` / `resistance` / `ceres`
-* `solver.resistance` (`double`, default: 0.001) - 空气阻力
+### XZ 新增：用预测板位复核等待点
 
+仅当 `top_level == 2` 且原判定为 `SHOOT_NOW` 时，[`armor_at_aim_on_impact()`](src/armor_solver.cpp) 才执行以下检查：
 
-## ArmorSolverNode
-装甲板处理节点
+1. 遍历 `command_hit_state_vec` 中的**各块板**，不再拿第二次选出的等待点作比较。将板的 yaw 与当前瞄准 yaw 之差归一化，绝对值大于或等于 90° 的板不参与判断。
+2. 从预测状态还原板中心，经弹道和手动角度补偿得到该板的瞄准方向。分别计算它与当前瞄准方向的水平、俯仰角差。
+3. 至少有一块板的两个方向都在窗口内，才保留开火建议。否则将 `SHOOT_NOW` 改为 `TRACKING`，`fire_advice = false`，**保留原瞄准点**。`top0`、`top1` 不增加这项检查。
 
-订阅识别节点发布的装甲板三维位置及机器人的坐标转换信息，将装甲板三维位置变换到指定惯性系（一般是以云台中心为原点，IMU 上电时的 Yaw 朝向为 X 轴的惯性系）下，然后将装甲板目标送入跟踪器中，输出跟踪机器人在指定惯性系下的状态
+窗口沿用原有的角差到距离误差的换算。对每个方向，距离为 $d$、角差为 $\Delta\theta$ 时，要求：
 
-订阅：
-- 已识别到的装甲板 `/detector/armors`
-- 机器人的坐标转换信息 `/tf` `/tf_static`
+$$
+2d\,|\sin(\Delta\theta / 2)| \leq \frac{L}{2}\cos(\alpha)\,k
+$$
 
-发布：
-- 最终锁定的目标 `/tracker/target`
+其中 $L$ 分别取 `shooting_range_width`、`shooting_range_height`（当前均为 0.135 m），$\alpha$ 为对应方向的板面倾角。$k$ 是新增的 `solver.top2.timing_error`，**无量纲，不是延迟秒数**。配置文件中该项为注释，代码默认取 1.0。减小它会缩窄允许通过的窗口；原判定仍使用 `solver.top2.max_out_error = 1.8`。这项复核依赖板位和时延预测，并不提供实际命中反馈。
 
-参数：
-- 跟踪器参数 tracker
-  - 两帧间目标可匹配的最大距离 max_match_distance
-  - `DETECTING` 状态进入 `TRACKING` 状态的阈值 tracking_threshold
-  - `TRACKING` 状态进入 `LOST` 状态的阈值 lost_threshold
+## 二、图像断流时的目标超时保护
 
-## ExtendedKalmanFilter
+| 情况 | 处理方式 |
+| :--- | :--- |
+| 有新帧，但没有匹配到目标（沿用上游） | 跟踪器按帧间隔 `dt` 将 `tracker.lost_time_thres` 换算为丢帧阈值。由 `TRACKING` 进入 `TEMP_LOST` 时仍允许短时预测，持续丢失则进入 `LOST`。 |
+| 不再收到新帧（XZ 新增） | 丢帧计数无法推进。[`timerCallback()`](src/armor_solver_node.cpp) 每 4 ms 独立检查当前时间与目标帧时间戳之差。超过同一个阈值（0.3 s）后，不再用旧目标解算。 |
 
-$$ x_c = x_a + r * cos (\theta) $$
-$$ y_c = y_a + r * sin (\theta) $$
+超时后，定时器继续发布无目标指令：`distance = -1`、`id = "0"`、`pitch = yaw = 0`、`fire_advice = false`。这与等板时保留瞄准点不同，也不会在定时器里强制重置 EKF。
 
-$$ x = [x_c, y_c,z, yaw, v_{xc}, v_{yc},v_z, v_{yaw}, r]^T $$
+## 三、参数适配
 
-参考 OpenCV 中的卡尔曼滤波器使用 Eigen 进行了实现
+以下是[解算参数](../../rm_bringup/config/node_params/armor_solver_params.yaml)中已有参数的调整，不是新的运动模型。表中参数均位于 `solver` 下。
 
-[卡尔曼滤波器](https://zh.wikipedia.org/wiki/%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2)
+| 参数 | QD_Vision2026 | XZ_Vision2027 | 原因 |
+| :--- | :--- | :--- | :--- |
+| `top2.activate_threshold` / `deactivate_threshold` | 500 / 450 °/s | 150 / 120 °/s | 云台跟不上高速转动的板时，提前转入等板；使用不同的升降级阈值，避免临界转速附近频繁切换。 |
+| `top0.max_orientation_angle` | 58.88° | 40° | 减少追踪偏转过大的侧向板。上一锁定板附近仍沿用额外放宽 15° 的逻辑。 |
+| `controller_delay` | 0 s | 0.12 s | 将开火指令到出膛的延迟计入第二组预测。 |
+| `angle_offset`（pitch / yaw） | 0° / 0° | +5° / −0.5° | 补偿本车的固定角度偏差，仅在水平距离 (0, 6) m、弹道补偿后高度 (−1, 1) m 范围内使用。 |
 
-![](docs/Kalman_filter_model.png)
+分级仍按目标角速度的绝对值逐级切换，达到升级阈值时升级，低于降级阈值时降级。`top1` 的 90 / 60 °/s 不变。`predict2send_delay` 仍为 0 s，弹道补偿器仍为 `ceres`。
 
-考虑到自瞄任务中对于目标只有观测没有控制，所以输入－控制模型 $B$ 和控制器向量 $u$ 可忽略。
+**弹速来源**：`solver.bullet_speed` 配置为 23 m/s。串口回调会用大于 10 m/s 的上行值更新参数，但当前[步兵协议](../../rm_hardware_driver/rm_serial_driver/src/protocol/infantry_protocol.cpp)填的是常量 25 m/s，不是实测弹速。解算器对变化的输入做一阶低通滤波（系数 0.3），实际采用值见 `GimbalCmd.bullet_speed`。
 
-预测及更新的公式如下：
+## 四、xz::auto_aim::ArmorSolverNode
 
-预测：
+### 输入与发布话题
 
-$$ x_{k|k-1} = F * x_{k-1|k-1} $$
+- 输入：[识别节点](../armor_detector/README.md)通过共享状态机写入 `ArmorFrame`，解算线程调用 `waitAndPopLatestArmorFrame()` 获取最新帧，不订阅调试话题 `armor_detector/armors`。另使用 TF 和 `serial/receive`（`rm_interfaces/msg/SerialReceiveData`）。
+- 输出：`armor_solver/armors`（变换后的装甲板）、`armor_solver/target`（目标状态）、`armor_solver/measurement`（观测量）和 `armor_solver/cmd_gimbal`（云台指令）。
+- 调试：当前 `debug: true`，发布 `armor_solver/result_img` 重投影图。XZ 在关闭调试时不再启动结果图发布线程。
 
-$$ P_{k|k-1} = F * P_{k-1|k-1}* F^T + Q $$
+### Tracker 与 ExtendedKalmanFilter（沿用上游）
 
-更新:
+[解算节点](src/armor_solver_node.cpp)按帧时间戳将装甲板位姿变换到 `odom`，滤除距离超过 10 m 的装甲板。`enable_solveYawPnp: true` 时，用三分法求解装甲板 yaw。
 
-$$ K = P_{k|k-1} * H^T * (H * P_{k|k-1} * H^T + R)^{-1} $$
+[跟踪器](src/armor_tracker.cpp)初始化时选择离图像中心最近的目标，从 `DETECTING` 开始确认。跟踪时，对每个同 ID 的观测遍历候选板位，选马氏距离最小的板位，依次更新 EKF。当前实现没有额外的马氏距离拒绝阈值。
 
-$$ x_{k|k} = x_{k|k-1} + K * (z_k - H * x_{k|k-1}) $$
+[整车模型](include/armor_solver/motion_model.hpp)支持两板、三板和四板布局。状态与观测分别为：
 
-$$ P_{k|k} = (I - K * H) * P_{k|k-1} $$
+```text
+状态 x = [xc, vxc, yc, vyc, zc, vzc, yaw, v_yaw, r, dr, dz1, dz2]
+观测 z = [板中心方位角, 板中心俯仰角, 板中心距离, 板面 yaw]
+```
 
-## Tracker
+前八维描述车心位置、速度、朝向和角速度，后四维描述基准半径、半径差和高度差。预测时按帧间隔外推车心和朝向；更新时先由候选板位还原板中心，再投影到观测空间。另有六维单板平移模型，仅 `top0` 可选，当前 `solver.use_armor_top: false`。
 
-参考 [SORT(Simple online and realtime tracking)](https://ieeexplore.ieee.org/abstract/document/7533003/) 中对于目标匹配的方法，使用卡尔曼滤波器对单目标在三维空间中进行跟踪
-
-在此跟踪器中，卡尔曼滤波器观测量为目标在指定惯性系中的位置（xyz），状态量为目标位置及速度（xyz+vx vy vz）
-
-在对目标的运动模型建模为在指定惯性系中的匀速线性运动，即状态转移为 $x_{pre} = x_{post} + v_{post} * dt$
-
-目标关联的判断依据为三维位置的 L2 欧式距离
-
-跟踪器共有四个状态：
-- `DETECTING` ：短暂识别到目标，需要更多帧识别信息才能进入跟踪状态
-- `TRACKING` ：跟踪器正常跟踪目标中
-- `TEMP_LOST` ：跟踪器短暂丢失目标，通过卡尔曼滤波器预测目标
-- `LOST` ：跟踪器完全丢失目标
-
-工作流程：
-
-- init：
-
-  跟踪器默认选择离相机光心最近的目标作为跟踪对象，选择目标后初始化卡尔曼滤波器，初始状态设为当前目标位置，速度设为 0
-
-- update:
-
-  首先由卡尔曼滤波器得到目标在当前帧的预测位置，然后遍历当前帧中的目标位置与预测位置进行匹配，若当前帧不存在目标或所有目标位置与预测位置的偏差都过大则认为目标丢失，重置卡尔曼滤波器。
-  
-  最后选取位置相差最小的目标作为最佳匹配项，更新卡尔曼滤波器，将更新后的状态作为跟踪器的结果输出
+![卡尔曼滤波器的预测与更新](docs/Kalman_filter_model.png)

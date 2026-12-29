@@ -25,7 +25,7 @@
 #include "rm_utils/logger/log.hpp"
 #include "rune_solver/types.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 
 // Fit two curves simultaneously and choose the one with lower cost
 // This function will change the type_ automatically
@@ -331,4 +331,4 @@ bool CurveFitter::statusVerified() {
   }
   return true;
 }
-}  //namespace qd::rune
+}  //namespace xz::rune

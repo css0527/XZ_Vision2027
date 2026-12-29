@@ -33,7 +33,7 @@
 #include "rm_utils/math/utils.hpp"
 #include "rune_solver/types.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 RuneSolver::RuneSolver(const RuneSolverParams &rsp, std::shared_ptr<tf2_ros::Buffer> buffer)
 : rune_solver_params(rsp), tf2_buffer_(buffer) {
   // Init
@@ -379,4 +379,4 @@ cv::Point2f RuneSolver::getCenterPoint(
          ARMOR_KEYPOINTS_NUM;
 }
 
-}  // namespace qd::rune
+}  // namespace xz::rune

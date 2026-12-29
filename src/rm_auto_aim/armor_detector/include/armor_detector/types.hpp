@@ -31,7 +31,7 @@
 #include "rm_utils/assert.hpp"
 #include "rm_utils/common.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 // Armor size, Unit: m
 constexpr double SMALL_ARMOR_WIDTH = 135. / 1000.0; // 135 133 130
@@ -151,5 +151,5 @@ struct Armor {
     std::string classfication_result;
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 #endif // ARMOR_DETECTOR_ARMOR_HPP_

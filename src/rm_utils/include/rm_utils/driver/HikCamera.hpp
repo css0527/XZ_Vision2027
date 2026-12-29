@@ -14,7 +14,7 @@
 #include "rm_utils/logger/log.hpp"
 #include "rm_utils/thread_safe_queue.hpp"
 
-namespace qd::Device {
+namespace xz::Device {
 
 class HikCamera {
 public:
@@ -139,4 +139,4 @@ private:
     std::atomic<bool> running_;
 };
 
-} // namespace qd::Device
+} // namespace xz::Device

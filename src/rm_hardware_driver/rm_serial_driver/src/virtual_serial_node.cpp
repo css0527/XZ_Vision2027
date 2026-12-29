@@ -59,7 +59,7 @@ public:
     serial_receive_data_msg_.yaw = this->declare_parameter("yaw", 0.0);
 
     // Heartbeat
-    heartbeat_ = qd::HeartBeatPublisher::create(this);
+    heartbeat_ = xz::HeartBeatPublisher::create(this);
 
 #ifndef RM_SERIAL_VIRTUAL_ONLY
     // Param client
@@ -100,7 +100,7 @@ public:
       tf_broadcaster_->sendTransform(transform_stamped_);
 
       Eigen::Quaterniond q_eigen(q.w(), q.x(), q.y(), q.z());
-      Eigen::Vector3d rpy  = qd::utils::getRPY(q_eigen.toRotationMatrix());
+      Eigen::Vector3d rpy  = xz::utils::getRPY(q_eigen.toRotationMatrix());
       q.setRPY(rpy[0], 0, 0);
       transform_stamped_.transform.rotation = tf2::toMsg(q);
       transform_stamped_.header.frame_id = "odom";
@@ -150,7 +150,7 @@ public:
 #endif
 
 private:
-  qd::HeartBeatPublisher::SharedPtr heartbeat_;
+  xz::HeartBeatPublisher::SharedPtr heartbeat_;
   std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
   rclcpp::Publisher<rm_interfaces::msg::SerialReceiveData>::SharedPtr serial_receive_data_pub_;
   rclcpp::TimerBase::SharedPtr timer_;

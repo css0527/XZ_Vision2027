@@ -25,7 +25,7 @@
 
 #include <opencv2/opencv.hpp>
 
-namespace qd::rune {
+namespace xz::rune {
 
 constexpr double DEG_72 = 0.4 * CV_PI;
 constexpr int ARMOR_KEYPOINTS_NUM = 4;
@@ -58,5 +58,5 @@ const std::vector<cv::Point3f> RUNE_OBJECT_POINTS = {cv::Point3f(0, 0, 0) / 1000
 
 #define SMALL_RUNE_CURVE(x, a, b, c, sign) (((a) * ((x) + (b)) + (c)) * (sign))
 
-}  // namespace qd::rune
+}  // namespace xz::rune
 #endif  // RUNE_SOLVER_TYPES_HPP_

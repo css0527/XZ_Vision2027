@@ -31,7 +31,7 @@
     solver:
       use_armor_top: false            # 是否使用平移运动模型(armor_model),仅在 top0 时使用
       predict2send_delay: 0.0         # 从预测到串口发送的延迟
-      controller_delay: 0.0           # 开火延迟
+      controller_delay: 0.12          # 开火延迟(s)：fire=1 到子弹出膛的时间，电控连发约 140ms/发
       additional_prediction_time: 0.0 # 根据角速度，给电控指令的额外预测时间
       shooting_range_width: 0.135     # 开火宽度范围
       shooting_range_height: 0.135    # 开火高度范围
@@ -51,20 +51,21 @@
       # 以下的 angle 为角度制
       top0:
         max_out_error: 0.7
-        max_orientation_angle: 58.88
+        max_orientation_angle: 40.0   # 跟随当前板的最大偏转角，代码里锁定板还会再放宽 15°
       top1:
         activate_threshold: 90.0  # 角速度达到该值时提升到1级
         deactivate_threshold: 60.0 # 角速度低于该值时降到0级
         max_out_error: 0.7
         max_orientation_angle: 30.0
       top2:
-        activate_threshold: 500.0 # 角速度达到该值时提升到2级
-        deactivate_threshold: 450.0 # 角速度低于该值时降到1级
+        activate_threshold: 150.0 # 角速度达到该值时提升到2级（原 500，云台追板跟不上，提前改为等板）
+        deactivate_threshold: 120.0 # 角速度低于该值时降到1级（原 450）
         max_out_error: 1.8
         max_orientation_angle: 0.0
+        # timing_error: 1.0  # 等板开火时机窗口：子弹到达时装甲板离瞄准点的允许误差率，越小越准但发弹越少
       # ["距离下限, 距离上限, 高度下限, 高度上限, pitch轴补偿值，yaw轴补偿值"]
       # 目标相对于odom
       angle_offset: [
-        "0.0 6.0 -1.0 1.0 0.0 0.0",
+        "0.0 6.0 -1.0 1.0 5.0 -0.5",
 
       ]

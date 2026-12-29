@@ -12,6 +12,7 @@ $(ALLUSERSPROFILE)/
 # 运行产物
 record*/
 qd2026-log/
+xz2027-log/
 watchdog/
 rosbag/
 # pixi environments

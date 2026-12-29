@@ -29,9 +29,9 @@
 #include "rm_utils/math/pnp_solver.hpp"
 #include "rune_solver/motion_model.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 RuneSolverNode::RuneSolverNode(const rclcpp::NodeOptions &options) : Node("rune_solver", options) {
-  FYT_REGISTER_LOGGER("rune_solver", "qd2026-log", INFO);
+  FYT_REGISTER_LOGGER("rune_solver", "xz2027-log", INFO);
   FYT_INFO("rune_solver", "Starting RuneSolverNode!");
 
   predict_offset_ = declare_parameter("predict_time", 0.1);
@@ -382,11 +382,11 @@ void RuneSolverNode::setModeCallback(
   FYT_WARN("rune_solver", "Set Rune Mode: {}", visionModeToString(mode));
 }
 
-}  // namespace qd::rune
+}  // namespace xz::rune
 
 #include "rclcpp_components/register_node_macro.hpp"
 
 // Register the component with class_loader.
 // This acts as a sort of entry point, allowing the component to be discoverable when its library
 // is being loaded into a running process.
-RCLCPP_COMPONENTS_REGISTER_NODE(qd::rune::RuneSolverNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(xz::rune::RuneSolverNode)

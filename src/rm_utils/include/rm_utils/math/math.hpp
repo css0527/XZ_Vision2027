@@ -3,7 +3,7 @@
 #include <chrono>
 #include <iostream>
 #include <string>
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 enum class ShootMode { IDLE = 0, TRACKING = 1, SHOOT_NOW = 2 };
 

@@ -17,7 +17,7 @@
 
 #include <numeric>
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 void LightCornerCorrector::correctCorners(Armor& armor, const cv::Mat& gray_img) {
     // If the width of the light is too small, the correction is not performed
@@ -177,4 +177,4 @@ cv::Point2f LightCornerCorrector::findCorner(
     return cv::Point2f(-1, -1);
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

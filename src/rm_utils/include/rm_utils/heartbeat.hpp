@@ -21,7 +21,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/int64.hpp>
 
-namespace qd {
+namespace xz {
 class HeartBeatPublisher {
 public:
   using SharedPtr = std::shared_ptr<HeartBeatPublisher>;
@@ -41,6 +41,6 @@ private:
   std_msgs::msg::Int64 message_;
   rclcpp::Publisher<std_msgs::msg::Int64>::SharedPtr publisher_;
 };
-}  // namespace qd
+}  // namespace xz
 
 #endif  // RM_UTILS_HEARTBEAT_HPP_

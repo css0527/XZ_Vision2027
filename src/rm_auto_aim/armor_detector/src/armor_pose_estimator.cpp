@@ -18,7 +18,7 @@
 #include "rm_utils/logger/log.hpp"
 #include "rm_utils/math/utils.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 ArmorPoseEstimator::ArmorPoseEstimator(sensor_msgs::msg::CameraInfo::SharedPtr camera_info) {
     // Setup pnp solver
     pnp_solver_ = std::make_unique<PnPSolver>(camera_info->k, camera_info->d);
@@ -250,4 +250,4 @@ void ArmorPoseEstimator::sortPnPResult(
     }
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

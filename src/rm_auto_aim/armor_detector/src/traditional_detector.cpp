@@ -33,7 +33,7 @@
 #include "armor_detector/types.hpp"
 #include "rm_utils/common.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 TraditionalDetector::TraditionalDetector(
     const int& bin_thres,
     const EnemyColor& color,
@@ -301,4 +301,4 @@ void TraditionalDetector::drawResults(cv::Mat& img) const noexcept {
     // }
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

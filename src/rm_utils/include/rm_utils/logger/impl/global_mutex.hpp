@@ -19,7 +19,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace qd::logger {
+namespace xz::logger {
 
 static std::mutex g_mutex_;
 
@@ -40,5 +40,5 @@ private:
   GlobalMutex() = default;
   ~GlobalMutex() = default;
 };
-}  // namespace qd::logger
+}  // namespace xz::logger
 #endif

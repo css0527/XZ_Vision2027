@@ -19,7 +19,7 @@
 
 #include "rm_utils/math/extended_kalman_filter.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 
 constexpr int X_N = 4, Z_N = 4;
 
@@ -43,5 +43,5 @@ struct Measure {
 
 using RuneCenterEKF = ExtendedKalmanFilter<X_N, Z_N, Predict, Measure>;
 
-}  // namespace qd::rune
+}  // namespace xz::rune
 #endif

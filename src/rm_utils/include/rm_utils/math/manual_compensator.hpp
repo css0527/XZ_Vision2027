@@ -20,7 +20,7 @@
 #include <string>
 #include <sstream>
 
-namespace qd {
+namespace xz {
   constexpr size_t NORMAL_STR_NUM = 6;
 
   class LineRegion{
@@ -90,5 +90,5 @@ namespace qd {
 
       std::vector<DistMapNode> angle_offset_map_;
   };
-}  // namespace qd
+}  // namespace xz
 #endif

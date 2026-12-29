@@ -30,12 +30,12 @@
 #include "rm_utils/heartbeat.hpp"
 #include "rm_utils/logger/log.hpp"
 
-namespace qd::camera_driver {
+namespace xz::camera_driver {
 class VideoPlayerNode : public rclcpp::Node {
 public:
   explicit VideoPlayerNode(const rclcpp::NodeOptions &options)
   : Node("camera_driver", options), frame_cnt_(0) {
-    FYT_REGISTER_LOGGER("camera_driver", "qd2026-log", INFO);
+    FYT_REGISTER_LOGGER("camera_driver", "xz2027-log", INFO);
     FYT_INFO("camera_driver", "Starting VideoPlayerNode!");
     // Get parameters
     video_path = this->declare_parameter("path", "/home/zcf/Downloads/rune.avi");
@@ -157,7 +157,7 @@ private:
   int start_frame_;
   int frame_cnt_;
 };
-}  // namespace qd::camera_driver
+}  // namespace xz::camera_driver
 
 #include "rclcpp_components/register_node_macro.hpp"
-RCLCPP_COMPONENTS_REGISTER_NODE(qd::camera_driver::VideoPlayerNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(xz::camera_driver::VideoPlayerNode)

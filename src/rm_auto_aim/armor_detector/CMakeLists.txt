@@ -64,7 +64,7 @@ TBB::tbb
 
 
 rclcpp_components_register_node(${PROJECT_NAME}
-  PLUGIN qd::auto_aim::ArmorDetectorNode
+  PLUGIN xz::auto_aim::ArmorDetectorNode
   EXECUTABLE armor_detector_node
 )
 

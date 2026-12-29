@@ -35,7 +35,7 @@
 #include "rm_interfaces/msg/debug_armors.hpp"
 #include "rm_interfaces/msg/debug_lights.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 class TraditionalDetector: public Detector {
 public:
     struct LightParams {
@@ -97,6 +97,6 @@ private:
     cv::Mat gray_img_;
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 
 #endif // ARMOR_DETECTOR_TRADITIONAL_DETECTOR_HPP_

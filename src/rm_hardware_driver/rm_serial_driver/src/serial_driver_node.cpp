@@ -83,7 +83,7 @@ void SerialDriverNode::init() {
   }
 
   // Heartbeat
-  heartbeat_ = qd::HeartBeatPublisher::create(this);
+  heartbeat_ = xz::HeartBeatPublisher::create(this);
 
   FYT_INFO("serial_driver", "SerialDriverNode has been initialized!");
 }
@@ -133,7 +133,7 @@ void SerialDriverNode::listenLoop() {
 
       // odom_rectify: 转了roll角后的坐标系
       Eigen::Quaterniond q_eigen(q.w(), q.x(), q.y(), q.z());
-      Eigen::Vector3d rpy = qd::utils::getRPY(q_eigen.toRotationMatrix());
+      Eigen::Vector3d rpy = xz::utils::getRPY(q_eigen.toRotationMatrix());
       q.setRPY(rpy[0], 0, 0);
       t.header.frame_id = target_frame_;
       t.child_frame_id = target_frame_ + "_rectify";
@@ -193,12 +193,12 @@ bool SerialDriverNode::isAttitudeValid(const float pitch_deg, const float yaw_de
 
 uint8_t SerialDriverNode::enemyColorToMode(const std::string &enemy_color) {
   if (enemy_color == "blue") {
-    return static_cast<uint8_t>(qd::VisionMode::AUTO_AIM_BLUE);
+    return static_cast<uint8_t>(xz::VisionMode::AUTO_AIM_BLUE);
   }
   if (enemy_color != "red") {
     FYT_WARN("serial_driver", "Unknown enemy_color: {}, fallback to red", enemy_color);
   }
-  return static_cast<uint8_t>(qd::VisionMode::AUTO_AIM_RED);
+  return static_cast<uint8_t>(xz::VisionMode::AUTO_AIM_RED);
 }
 
 void SerialDriverNode::setMode(SetModeClient &client, const uint8_t mode) {

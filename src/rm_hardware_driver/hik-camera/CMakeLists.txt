@@ -53,7 +53,7 @@ rclcpp_components_register_node(${PROJECT_NAME}
 )
 
 rclcpp_components_register_node(${PROJECT_NAME}
- PLUGIN qd::camera_driver::VideoPlayerNode
+ PLUGIN xz::camera_driver::VideoPlayerNode
  EXECUTABLE video_player_node
 )
 

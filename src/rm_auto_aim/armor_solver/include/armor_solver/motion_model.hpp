@@ -20,7 +20,7 @@
 // project
 #include "rm_utils/math/extended_kalman_filter.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 // State: xc(0), v_xc(1), yc(2), v_yc(3), zc(4), v_zc(5),
 //        yaw(6), v_yaw(7), r(8), dr(9), dz1(10), dz2(11)
@@ -119,5 +119,5 @@ public:
 
 using ArmorStateEKF = ExtendedKalmanFilter<X_N_, Z_N_, EkfPredict, EkfMeasure>;
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 #endif

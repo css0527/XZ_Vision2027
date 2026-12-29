@@ -26,11 +26,11 @@ class HikCameraNode : public rclcpp::Node
 public:
   explicit HikCameraNode(const rclcpp::NodeOptions & options)
   : Node("hik_camera", options),
-    state_machine_(qd::utils::VisionStateMachine::getInstance())
+    state_machine_(xz::utils::VisionStateMachine::getInstance())
   {
     RCLCPP_INFO(this->get_logger(), "Starting HikCameraNode with VisionStateMachine!");
 
-    heartbeat_ = qd::HeartBeatPublisher::create(this);
+    heartbeat_ = xz::HeartBeatPublisher::create(this);
 
     bool use_sensor_data_qos = this->declare_parameter("use_sensor_data_qos", true);
     auto qos = use_sensor_data_qos ? rclcpp::SensorDataQoS() : rclcpp::QoS(rclcpp::KeepLast(10));
@@ -40,7 +40,7 @@ public:
     camera_info_pub_ = this->create_publisher<sensor_msgs::msg::CameraInfo>("camera_info", qos);
 
     state_machine_.initialize(this);
-    if (!state_machine_.initializeCamera(qd::utils::CameraType::CAMERA_NEAR_RANGE)) {
+    if (!state_machine_.initializeCamera(xz::utils::CameraType::CAMERA_NEAR_RANGE)) {
       RCLCPP_FATAL(this->get_logger(), "Failed to initialize near-range camera in VisionStateMachine");
       throw std::runtime_error("Failed to initialize camera in VisionStateMachine");
     }
@@ -149,7 +149,7 @@ private:
 
   image_transport::Publisher image_pub_;
   rclcpp::Publisher<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_pub_;
-  qd::utils::VisionStateMachine & state_machine_;
+  xz::utils::VisionStateMachine & state_machine_;
 
   int fail_count_ = 0;
   std::atomic<bool> running_ {true};
@@ -157,7 +157,7 @@ private:
 
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr params_callback_handle_;
 
-  qd::HeartBeatPublisher::SharedPtr heartbeat_;
+  xz::HeartBeatPublisher::SharedPtr heartbeat_;
 };
 }  // namespace hik_camera
 

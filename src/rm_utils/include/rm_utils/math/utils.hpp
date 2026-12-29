@@ -25,7 +25,7 @@
 #include "rm_utils/logger/log.hpp"
 
 // util functions
-namespace qd::utils {
+namespace xz::utils {
 // Convert euler angles to rotation matrix
 enum class EulerOrder { XYZ, XZY, YXZ, YZX, ZXY, ZYX };
 template <typename Vec3Like>
@@ -174,6 +174,6 @@ inline std::vector<ArmorPose> getArmorPosesFromState(
 }
 
 
-} // namespace qd::utils
+} // namespace xz::utils
 
 #endif

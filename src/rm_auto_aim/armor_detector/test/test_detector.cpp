@@ -28,8 +28,8 @@
 #include "rm_utils/common.hpp"
 #include "rm_utils/url_resolver.hpp"
 
-using namespace qd;
-using namespace qd::auto_aim;
+using namespace xz;
+using namespace xz::auto_aim;
 TEST(ArmorDetectorNodeTest, NodeStartupTest) {
     // Init detector
     int binary_thres = 160;

@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 Solver::Solver(std::weak_ptr<rclcpp::Node> n): node_(n) {
     auto node = node_.lock();
     // 装甲板大小
@@ -76,6 +76,7 @@ Solver::Solver(std::weak_ptr<rclcpp::Node> n): node_(n) {
     max_out_error[0] = node->declare_parameter("solver.top0.max_out_error", 1.8);
     max_out_error[1] = node->declare_parameter("solver.top1.max_out_error", 0.6);
     max_out_error[2] = node->declare_parameter("solver.top2.max_out_error", 1.8);
+    top2_timing_error_ = node->declare_parameter("solver.top2.timing_error", 1.0);
     max_orientation_angle[0] = node->declare_parameter("solver.top0.max_orientation_angle", 58.88);
     max_orientation_angle[1] = node->declare_parameter("solver.top1.max_orientation_angle", 0.0);
     max_orientation_angle[2] = node->declare_parameter("solver.top2.max_orientation_angle", 0.0);
@@ -370,7 +371,48 @@ ShootState Solver::get_aim(const RosTarget& target_msg, const Eigen::Vector3d& g
         pitch_inclined_ // 角度不知道有没有反
     );
 
+    // top2 等板模式：云台停在等待点时上面的判断几乎恒为真，会在装甲板间隙空打。
+    // 额外要求此刻开火的子弹到达时，确有装甲板经过瞄准点
+    if (this->top_level == 2 && target_aim.shoot == ShootMode::SHOOT_NOW
+        && !armor_at_aim_on_impact(
+            command_hit_state_vec,
+            target_aim.aim_ypd,
+            gimbal_rpy,
+            top2_timing_error_
+        ))
+    {
+        target_aim.shoot = ShootMode::TRACKING;
+    }
+
     return target_aim;
+}
+
+bool Solver::armor_at_aim_on_impact(
+    const std::vector<State>& impact_state_vec,
+    const YpdCoord& aim_ypd,
+    const Eigen::Vector3d& gimbal_rpy,
+    double error_rate
+) {
+    for (const auto& state: impact_state_vec) {
+        // 装甲板法向相对视线的夹角，超过 90° 为背面，打不到
+        const double yaw_inclined = reduced_angle(state(6) - aim_ypd.yaw);
+        if (std::abs(yaw_inclined) >= M_PI / 2.0) {
+            continue;
+        }
+        const YpdCoord armor_ypd = target_pos_to_aim_ypd(state_to_armor_pos(state));
+        if (aim_error_exceeded(
+                armor_ypd,
+                aim_ypd,
+                gimbal_rpy,
+                error_rate,
+                yaw_inclined,
+                pitch_inclined_
+            ))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -836,4 +878,4 @@ YpdCoord Solver::get_gimbal_ypd_v(
     return ypd_v;
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

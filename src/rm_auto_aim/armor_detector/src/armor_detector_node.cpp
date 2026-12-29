@@ -22,11 +22,11 @@
 #include <cv_bridge/cv_bridge.h>
 #include <sensor_msgs/image_encodings.hpp>
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions& options):
     Node("armor_detector", options),
-    state_machine_(qd::utils::VisionStateMachine::getInstance()) {
-    FYT_REGISTER_LOGGER("armor_detector", "qd2026-log", INFO);
+    state_machine_(xz::utils::VisionStateMachine::getInstance()) {
+    FYT_REGISTER_LOGGER("armor_detector", "xz2027-log", INFO);
     FYT_INFO("armor_detector", "Starting ArmorDetectorNode!");
 
     // Choose detector
@@ -189,8 +189,8 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions& options):
     if (use_state_machine_camera_) {
         // 状态机线程模式：启动状态机和图像处理线程
         state_machine_.initialize(this);
-        state_machine_.initializeCamera(qd::utils::CameraType::CAMERA_NEAR_RANGE);
-        state_machine_.initializeCamera(qd::utils::CameraType::CAMERA_FAR_RANGE);
+        state_machine_.initializeCamera(xz::utils::CameraType::CAMERA_NEAR_RANGE);
+        state_machine_.initializeCamera(xz::utils::CameraType::CAMERA_FAR_RANGE);
     } else {
         // 话题订阅模式：订阅图像话题，使用 imageCallback
         img_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
@@ -812,11 +812,11 @@ bool ArmorDetectorNode::refreshCameraParamsCache(const sensor_msgs::msg::CameraI
     return true;
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 
 #include "rclcpp_components/register_node_macro.hpp"
 
 // Register the component with class_loader.
 // This acts as a sort of entry point, allowing the component to be discoverable
 // when its library is being loaded into a running process.
-RCLCPP_COMPONENTS_REGISTER_NODE(qd::auto_aim::ArmorDetectorNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(xz::auto_aim::ArmorDetectorNode)

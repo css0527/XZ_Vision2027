@@ -1,0 +1,24 @@
+[Unit]
+Description=XZ Vision 2027 auto aim
+# 等系统起来、USB 设备枚举完成后再启动
+After=multi-user.target systemd-udev-settle.service
+# 相机/串口异常时会反复重启，不设上限
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=xinzhu
+Group=xinzhu
+SupplementaryGroups=dialout plugdev
+WorkingDirectory=/home/xinzhu/css/XZ_Vision2027
+# 给 USB 相机和串口留出上电枚举时间
+ExecStartPre=/bin/sleep 5
+ExecStart=/usr/bin/zsh /home/xinzhu/css/XZ_Vision2027/start_vision.sh
+# ros2 launch 用 SIGINT 才能正常关闭各节点
+KillSignal=SIGINT
+TimeoutStopSec=15
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

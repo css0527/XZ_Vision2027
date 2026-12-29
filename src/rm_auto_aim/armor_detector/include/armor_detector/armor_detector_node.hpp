@@ -61,7 +61,7 @@
 #include "rm_utils/logger/log.hpp"
 #include "rm_utils/vision_state_machine.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 // Armor Detector Node
 // Subscribe to the image topic, run the armor detection alogorithm and publish
@@ -163,7 +163,7 @@ private:
     rclcpp::Publisher<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_pub_;
 
     // 状态机
-    qd::utils::VisionStateMachine& state_machine_;
+    xz::utils::VisionStateMachine& state_machine_;
     std::thread camera_thread_; // 相机线程
     bool update_state_machine_msg(
         cv::Mat& img,
@@ -195,6 +195,6 @@ private:
     bool refreshCameraParamsCache(const sensor_msgs::msg::CameraInfo& camera_info);
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 
 #endif // ARMOR_DETECTOR_DETECTOR_NODE_HPP_

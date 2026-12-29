@@ -22,7 +22,7 @@
 #include "rm_utils/math/math.hpp"
 #include "rm_utils/math/utils.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 #define DETECTOR_ERROR_PIXEL_BY_SLOPE 2
 
@@ -267,4 +267,4 @@ private:
     std::weak_ptr<rclcpp::Node> node_; // 节点指针
     std::shared_ptr<CoordConverter> converter;
 };
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

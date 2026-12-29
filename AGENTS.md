@@ -65,4 +65,4 @@
 - `hik_camera` links Hik SDK from repo-local path `src/rm_utils/hikSDK` (arch-specific libs under `lib/amd64` or `lib/arm64`).
 
 ## Ignore generated/runtime artifacts
-- Do not edit/commit runtime/build outputs under `build/`, `install/`, `log/`, `qd2026-log/`, `MvSdkLog/`, `.cache/` (already ignored in `.gitignore`).
+- Do not edit/commit runtime/build outputs under `build/`, `install/`, `log/`, `xz2027-log/`, `MvSdkLog/`, `.cache/` (already ignored in `.gitignore`).

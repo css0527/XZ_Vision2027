@@ -27,7 +27,7 @@
 // ceres
 #include <ceres/jet.h>
 
-namespace qd {
+namespace xz {
 
 // Extended Kalman Filter with auto differentiation
 // N_X: state vector dimension
@@ -204,6 +204,6 @@ private:
   double nis_{0.0};
 };
 
-}  // namespace qd
+}  // namespace xz
 
 #endif  // RM_UTILS_KALMAN_FILTER_HPP_

@@ -33,10 +33,10 @@
 #include "rm_utils/url_resolver.hpp"
 #include "rune_detector/types.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 RuneDetectorNode::RuneDetectorNode(const rclcpp::NodeOptions &options)
 : Node("rune_detector", options), is_rune_(false) {
-  FYT_REGISTER_LOGGER("rune_detector", "qd2026-log", INFO);
+  FYT_REGISTER_LOGGER("rune_detector", "xz2027-log", INFO);
   FYT_INFO("rune_detector", "Starting RuneDetectorNode!");
 
   frame_id_ = declare_parameter("frame_id", "camera_optical_frame");
@@ -335,10 +335,10 @@ void RuneDetectorNode::createDebugPublishers() {
 
 void RuneDetectorNode::destroyDebugPublishers() { result_img_pub_.shutdown(); }
 
-}  // namespace qd::rune
+}  // namespace xz::rune
 #include "rclcpp_components/register_node_macro.hpp"
 
 // Register the component with class_loader.
 // This acts as a sort of entry point, allowing the component to be discoverable when its library
 // is being loaded into a running process.
-RCLCPP_COMPONENTS_REGISTER_NODE(qd::rune::RuneDetectorNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(xz::rune::RuneDetectorNode)

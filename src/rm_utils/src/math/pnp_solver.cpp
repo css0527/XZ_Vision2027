@@ -17,7 +17,7 @@
 
 #include <opencv2/calib3d.hpp>
 
-namespace qd {
+namespace xz {
 PnPSolver::PnPSolver(const std::array<double, 9> &camera_matrix,
                      const std::vector<double> &distortion_coefficients,
                      cv::SolvePnPMethod method)
@@ -64,4 +64,4 @@ double PnPSolver::calculateReprojectionError(const std::vector<cv::Point2f> &ima
   }
 }
 
-}  // namespace qd
+}  // namespace xz

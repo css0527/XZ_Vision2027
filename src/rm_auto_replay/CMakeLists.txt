@@ -41,7 +41,7 @@ ament_target_dependencies(${PROJECT_NAME}_node
   OpenCV
 )
 
-rclcpp_components_register_node(${PROJECT_NAME}_node PLUGIN "qd::auto_replay::AutoReplayNode" EXECUTABLE auto_replay_node_exec)
+rclcpp_components_register_node(${PROJECT_NAME}_node PLUGIN "xz::auto_replay::AutoReplayNode" EXECUTABLE auto_replay_node_exec)
 
 install(TARGETS ${PROJECT_NAME}_node
   ARCHIVE DESTINATION lib

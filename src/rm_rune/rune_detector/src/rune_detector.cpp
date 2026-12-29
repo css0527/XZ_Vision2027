@@ -27,7 +27,7 @@
 #include "rm_utils/common.hpp"
 #include "rune_detector/types.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 
 static constexpr int INPUT_W = 480;   // Width of input
 static constexpr int INPUT_H = 480;   // Height of input
@@ -423,4 +423,4 @@ RuneDetector::detectRTag(const cv::Mat &img, int binary_thresh,
   return {center, binary_img};
 }
 
-} // namespace qd::rune
+} // namespace xz::rune

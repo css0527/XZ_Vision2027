@@ -15,7 +15,7 @@
 #include "rm_utils/logger/log.hpp"
 #include <fmt/format.h>
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 Yolov5Detector::Yolov5Detector(
     const std::string& model_path_xml,
@@ -339,4 +339,4 @@ void Yolov5Detector::drawResults(cv::Mat& img) const noexcept {
     // }
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

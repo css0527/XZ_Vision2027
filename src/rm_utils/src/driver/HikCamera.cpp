@@ -1,9 +1,9 @@
 #include "rm_utils/driver/HikCamera.hpp"
 
-namespace qd::Device {
+namespace xz::Device {
 
 HikCamera::HikCamera(const Parameters& params): queue_(1), camera_handle_(nullptr), running_(true) {
-    FYT_REGISTER_LOGGER("hik_camera", "qd2026-log", INFO);
+    FYT_REGISTER_LOGGER("hik_camera", "xz2027-log", INFO);
     this->params_ = params;
 
     // 创建句柄
@@ -281,4 +281,4 @@ std::chrono::system_clock::time_point HikCamera::get_time(const int64_t& nHostTi
     return img_time_center;
 }
 
-} // namespace qd::Device
+} // namespace xz::Device

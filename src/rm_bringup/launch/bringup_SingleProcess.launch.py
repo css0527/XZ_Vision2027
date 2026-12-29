@@ -9,6 +9,7 @@ from launch import LaunchDescription
 from launch_ros.actions import ComposableNodeContainer, Node
 from launch_ros.descriptions import ComposableNode
 from launch_ros.parameter_descriptions import ParameterValue
+from launch.actions import Shutdown
 from launch.actions import TimerAction
 
 sys.path.append(os.path.join(get_package_share_directory('rm_bringup'), 'launch'))
@@ -88,7 +89,7 @@ def generate_launch_description():
         if launch_params.get('video_player', False):
             composable_nodes.append(ComposableNode(
                 package='hik_camera',
-                plugin='qd::camera_driver::VideoPlayerNode',
+                plugin='xz::camera_driver::VideoPlayerNode',
                 name='video_player',
                 namespace=node_namespace,
                 parameters=[get_params('video_player')],
@@ -130,7 +131,7 @@ def generate_launch_description():
     # 4. 装甲板识别 (Armor Detector)
     composable_nodes.append(ComposableNode(
         package='armor_detector', 
-        plugin='qd::auto_aim::ArmorDetectorNode',
+        plugin='xz::auto_aim::ArmorDetectorNode',
         name='armor_detector',
         namespace=node_namespace,
         parameters=[get_params('armor_detector'), 
@@ -146,7 +147,7 @@ def generate_launch_description():
     if launch_params['hero_solver']:
         composable_nodes.append(ComposableNode(
             package='hero_armor_solver',
-            plugin='qd::auto_aim::ArmorSolverNode',
+            plugin='xz::auto_aim::ArmorSolverNode',
             name='armor_solver',
             parameters=[get_params('armor_solver')],
             remappings=[
@@ -157,7 +158,7 @@ def generate_launch_description():
     else:
         composable_nodes.append(ComposableNode(
             package='armor_solver',
-            plugin='qd::auto_aim::ArmorSolverNode',
+            plugin='xz::auto_aim::ArmorSolverNode',
             name='armor_solver',
             namespace=node_namespace,
             parameters=[get_params('armor_solver')],
@@ -171,7 +172,7 @@ def generate_launch_description():
         # 6. 打符 (Rune)
         composable_nodes.append(ComposableNode(    
             package='rune_detector',
-            plugin='qd::rune::RuneDetectorNode',
+            plugin='xz::rune::RuneDetectorNode',
             name='rune_detector',
             namespace=node_namespace,
             parameters=[get_params('rune_detector')],
@@ -179,7 +180,7 @@ def generate_launch_description():
         ))
         composable_nodes.append(ComposableNode(
             package='rune_solver',
-            plugin='qd::rune::RuneSolverNode',
+            plugin='xz::rune::RuneSolverNode',
             name='rune_solver',
             namespace=node_namespace,
             parameters=[get_params('rune_solver')],
@@ -190,7 +191,7 @@ def generate_launch_description():
         # 7. 自动回放 (Auto Replay)
         composable_nodes.append(ComposableNode(
             package='rm_auto_replay',
-            plugin='qd::auto_replay::AutoReplayNode',
+            plugin='xz::auto_replay::AutoReplayNode',
             name='auto_replay',
             namespace=node_namespace,
             parameters=[get_params('auto_replay')],
@@ -223,6 +224,8 @@ def generate_launch_description():
         output='both',
         emulate_tty=True,
         ros_arguments=['--ros-args', '--log-level', 'info'],
+        # 容器退出（如相机断开 FATAL）时结束整个 launch，交给 systemd 自动重启
+        on_exit=Shutdown(),
     )
 
     # 环境变量

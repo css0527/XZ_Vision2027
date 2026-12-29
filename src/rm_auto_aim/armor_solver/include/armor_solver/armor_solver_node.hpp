@@ -57,7 +57,7 @@
 #include "rm_utils/logger/log.hpp"
 #include "rm_utils/vision_state_machine.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 class ArmorSolverNode: public rclcpp::Node {
 public:
     explicit ArmorSolverNode(const rclcpp::NodeOptions& options);
@@ -176,7 +176,7 @@ private:
     double max_armor_distance_ = 10.0;
 
     // 状态机
-    qd::utils::VisionStateMachine& state_machine_;
+    xz::utils::VisionStateMachine& state_machine_;
     std::mutex solver_state_mutex_;
 
     // 缓存上一次刷给 SolveYawPnP 的相机内参，避免每帧都做 cv::Mat::clone() 与 set_camera_params。
@@ -188,6 +188,6 @@ private:
     void updateSolveYawPnPCameraIfChanged(const sensor_msgs::msg::CameraInfo& camera_info);
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 
 #endif // ARMOR_SOLVER_SOLVER_NODE_HPP_

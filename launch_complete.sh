@@ -1,7 +1,7 @@
 #!/bin/bash
-# QD_Vision2026 完整系统启动脚本
+# XZ_Vision2027 完整系统启动脚本
 
-echo "=== QD Vision 2026 完整系统启动 ==="
+echo "=== XZ Vision 2027 完整系统启动 ==="
 echo "时间: $(date)"
 echo ""
 

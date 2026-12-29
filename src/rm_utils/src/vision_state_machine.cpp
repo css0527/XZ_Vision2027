@@ -1,7 +1,7 @@
 #include "rm_utils/vision_state_machine.hpp"
 #include <opencv2/highgui.hpp>
 
-namespace qd::utils {
+namespace xz::utils {
 
 // 静态成员初始化
 std::unique_ptr<VisionStateMachine> VisionStateMachine::instance_ = nullptr;
@@ -11,7 +11,7 @@ VisionStateMachine& VisionStateMachine::getInstance() {
     std::lock_guard<std::mutex> lock(instance_mutex_);
     if (!instance_) {
         instance_ = std::unique_ptr<VisionStateMachine>(new VisionStateMachine());
-        FYT_REGISTER_LOGGER("vision_state_machine", "qd2026-log", INFO);
+        FYT_REGISTER_LOGGER("vision_state_machine", "xz2027-log", INFO);
     }
     return *instance_;
 }
@@ -705,4 +705,4 @@ VisionStateMachine::~VisionStateMachine() {
     closeCamera(CameraType::CAMERA_FAR_RANGE);
 }
 
-} // namespace qd::utils
+} // namespace xz::utils

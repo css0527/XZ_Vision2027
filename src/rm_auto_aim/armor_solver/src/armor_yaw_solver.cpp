@@ -1,6 +1,6 @@
 #include "armor_solver/armor_yaw_solver.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 SolveYawPnP::SolveYawPnP(std::weak_ptr<rclcpp::Node> n): node_(n) {
     converter = std::make_shared<CoordConverter>();
 }
@@ -310,4 +310,4 @@ double DoubleArmor::operator()(double x) {
     }
     return cost;
 }
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim

@@ -25,7 +25,7 @@ public:
         video_width_(width),
         video_height_(height),
         is_running_(true) {
-        FYT_REGISTER_LOGGER("rm_recorder", "qd2026-log", INFO);
+        FYT_REGISTER_LOGGER("rm_recorder", "xz2027-log", INFO);
 
         auto now = std::chrono::system_clock::now();
         std::time_t now_c = std::chrono::system_clock::to_time_t(now);

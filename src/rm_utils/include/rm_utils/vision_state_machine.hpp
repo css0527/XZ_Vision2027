@@ -31,9 +31,9 @@
 #include "rm_utils/thread_safe_state.hpp"
 #include "rm_utils/url_resolver.hpp"
 
-namespace qd::utils {
+namespace xz::utils {
 
-using hikParame = qd::Device::HikCamera::Parameters;
+using hikParame = xz::Device::HikCamera::Parameters;
 
 /**
  * @brief 相机类型枚举
@@ -313,12 +313,12 @@ private:
     std::map<CameraType, std::atomic<bool>> camera_running_;
 
     // 相机
-    std::map<CameraType, qd::Device::HikCamera> hik_camera_;
+    std::map<CameraType, xz::Device::HikCamera> hik_camera_;
 
     // 状态机互斥锁
     mutable std::mutex state_mutex_;
 };
 
-} // namespace qd::utils
+} // namespace xz::utils
 
 #endif // RM_UTILS_VISION_STATE_MACHINE_HPP_

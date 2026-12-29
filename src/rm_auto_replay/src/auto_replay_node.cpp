@@ -107,7 +107,7 @@ std::vector<SerialRecord> readSerialData(
     return records;
 }
 
-namespace qd::auto_replay {
+namespace xz::auto_replay {
 
 class AutoReplayNode: public rclcpp::Node {
     struct SetModeClient {
@@ -143,7 +143,7 @@ public:
         serial_receive_data_pub_ =
             this->create_publisher<rm_interfaces::msg::SerialReceiveData>("serial/receive", 10);
 
-        heartbeat_ = qd::HeartBeatPublisher::create(this);
+        heartbeat_ = xz::HeartBeatPublisher::create(this);
 
         tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
 
@@ -419,7 +419,7 @@ private:
 
     std::unordered_map<std::string, SetModeClient> set_mode_clients_;
     std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
-    qd::HeartBeatPublisher::SharedPtr heartbeat_;
+    xz::HeartBeatPublisher::SharedPtr heartbeat_;
 
     std::vector<VideoRecord> video_records_;
     std::vector<SerialRecord> serial_records_;
@@ -429,7 +429,7 @@ private:
     std::shared_ptr<camera_info_manager::CameraInfoManager> camera_info_manager_;
 };
 
-} // namespace qd::auto_replay
+} // namespace xz::auto_replay
 
 #include <rclcpp_components/register_node_macro.hpp>
-RCLCPP_COMPONENTS_REGISTER_NODE(qd::auto_replay::AutoReplayNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(xz::auto_replay::AutoReplayNode)

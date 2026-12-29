@@ -15,7 +15,7 @@
 #include "rm_utils/math/manual_compensator.hpp"
 #include <iostream>
 
-namespace qd {
+namespace xz {
 bool ManualCompensator::updateMap(const LineRegion& d_region,
                                   const LineRegion& h_region,
                                   const double pitch_offset,
@@ -105,4 +105,4 @@ bool ManualCompensator::updateMapByStr(const std::string &str) {
   }
   return true;
 }
-}  // namespace qd
+}  // namespace xz

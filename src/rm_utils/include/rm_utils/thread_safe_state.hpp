@@ -4,7 +4,7 @@
 #include <atomic>
 #include <mutex>
 
-namespace qd::utils {
+namespace xz::utils {
 
 /**
  * @brief 线程安全的状态变量模板类
@@ -112,6 +112,6 @@ private:
     mutable std::mutex mutex_; ///< 用于双重检查锁定的互斥锁
 };
 
-} // namespace qd::utils
+} // namespace xz::utils
 
 #endif // RM_UTILS_THREAD_SAFE_STATE_HPP_

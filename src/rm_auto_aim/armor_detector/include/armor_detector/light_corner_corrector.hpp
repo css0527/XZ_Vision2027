@@ -21,7 +21,7 @@
 // project
 #include "armor_detector/types.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 
 struct SymmetryAxis {
     cv::Point2f centroid;
@@ -52,5 +52,5 @@ private:
     );
 };
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 #endif // ARMOR_DETECTOR_LIGHT_CORNER_CORRECTOR_HPP_

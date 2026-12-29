@@ -21,23 +21,23 @@
 
 #define FYT_REGISTER_LOGGER(name, path, level)                           \
   do {                                                                   \
-    qd::logger::LoggerPool::registerLogger(                             \
-      name, path, qd::logger::LogLevel::level, DATE_DIR | DATE_SUFFIX); \
+    xz::logger::LoggerPool::registerLogger(                             \
+      name, path, xz::logger::LogLevel::level, DATE_DIR | DATE_SUFFIX); \
   } while (0)
 
 #define FYT_LOG(name, level, ...)                                     \
   do {                                                                \
-    qd::logger::LoggerPool::getLogger(name).log(level, __VA_ARGS__); \
+    xz::logger::LoggerPool::getLogger(name).log(level, __VA_ARGS__); \
   } while (0)
 
-#define FYT_DEBUG(name, ...) FYT_LOG(name, qd::logger::LogLevel::DEBUG, __VA_ARGS__)
+#define FYT_DEBUG(name, ...) FYT_LOG(name, xz::logger::LogLevel::DEBUG, __VA_ARGS__)
 
-#define FYT_INFO(name, ...) FYT_LOG(name, qd::logger::LogLevel::INFO, __VA_ARGS__)
+#define FYT_INFO(name, ...) FYT_LOG(name, xz::logger::LogLevel::INFO, __VA_ARGS__)
 
-#define FYT_WARN(name, ...) FYT_LOG(name, qd::logger::LogLevel::WARN, __VA_ARGS__)
+#define FYT_WARN(name, ...) FYT_LOG(name, xz::logger::LogLevel::WARN, __VA_ARGS__)
 
-#define FYT_ERROR(name, ...) FYT_LOG(name, qd::logger::LogLevel::ERROR, __VA_ARGS__)
+#define FYT_ERROR(name, ...) FYT_LOG(name, xz::logger::LogLevel::ERROR, __VA_ARGS__)
 
-#define FYT_FATAL(name, ...) FYT_LOG(name, qd::logger::LogLevel::FATAL, __VA_ARGS__)
+#define FYT_FATAL(name, ...) FYT_LOG(name, xz::logger::LogLevel::FATAL, __VA_ARGS__)
 
 #endif  // RM_UTILS_LOGGER_LOGGER_HPP_

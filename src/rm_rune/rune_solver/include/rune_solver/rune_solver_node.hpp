@@ -46,7 +46,7 @@
 #include "rm_utils/heartbeat.hpp"
 #include "rune_solver/rune_solver.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 class RuneSolverNode : public rclcpp::Node {
 public:
   RuneSolverNode(const rclcpp::NodeOptions &options);
@@ -102,5 +102,5 @@ private:
   visualization_msgs::msg::Marker aimming_line_marker_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
 };
-}  // namespace qd::rune
+}  // namespace xz::rune
 #endif

@@ -48,7 +48,7 @@
 #include "rune_solver/motion_model.hpp"
 #include "rune_solver/types.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 
 // Usage: 
 //   1. init(msg), if tracker_state == LOST
@@ -135,5 +135,5 @@ private:
   std::shared_ptr<tf2_ros::Buffer> tf2_buffer_;
 };
 
-}  // namespace qd::rune
+}  // namespace xz::rune
 #endif // RUNE_SOLVER_SOLVER_HPP_

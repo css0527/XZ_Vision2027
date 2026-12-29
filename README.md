@@ -1,6 +1,20 @@
-# QD_Vision2026
+# XZ_Vision2027
 
-奇点战队2026赛季视觉项目仓库，该项目基于中南大学FYT战队24赛季开源
+新竹战队 RoboMaster 视觉项目，基于奇点战队开源的 [QD_Vision2026](https://github.com/NOMANE-0/QD_Vision2026) 修改。QD_Vision2026 的视觉框架源自中南大学 FYT 战队的 [FYT2024_vision](https://github.com/CSU-FYT-Vision/FYT2024_vision)。
+
+## 相较 QD_Vision2026 的算法改动
+
+本项目的主要算法改动在步兵自瞄的 `top2` 等板模式：**除了判断云台是否对准，还要判断弹丸到达时瞄准点是否有板。** 另外增加了目标超时保护和云台姿态过滤。
+
+对比基线为 [QD_Vision2026 @ 82137bb](https://github.com/NOMANE-0/QD_Vision2026/tree/82137bb8231cc0cccf3dcf9f4762eef140b066a4)，XZ 侧采用本仓库的[默认启动配置](src/rm_bringup/config/launch_params.yaml)。
+
+| 问题 | QD_Vision2026 | XZ_Vision2027 |
+| :--- | :--- | :--- |
+| 目标高速旋转时，两块板之间的空隙也会经过等待点 | 判断云台是否对准，以及计入开火延迟前后的瞄准点是否接近 | [top2 等板判定](src/rm_auto_aim/armor_solver/README.md)：逐块检查预计到达时的板面朝向和位置。没有板满足条件时继续跟踪，不建议开火 |
+| 图像断流后，跟踪状态停留在上一帧 | 丢失计数依赖新帧，定时器仍可能使用旧目标 | [目标超时保护](src/rm_auto_aim/armor_solver/README.md)：在定时器中独立检查目标时间戳，超过 0.3 s 输出无目标指令 |
+| 异常云台姿态会影响相机系到 `odom` 的变换 | 串口解包后直接生成 TF | [姿态过滤](src/rm_hardware_driver/rm_serial_driver/README.md)：发布前检查数值范围和帧间跳变，处理 yaw 回绕，并在连续拒绝后重建基准 |
+
+**沿用的算法**：YOLOv5 四角点检测、PnP、三分法求 yaw、整车 EKF、平移模型、分级反陀螺和弹道迭代均来自上游。切换相机输入方式、推理设备回退和调整反陀螺切换阈值属于适配，详见[自瞄说明](src/rm_auto_aim/README.md)。[能量机关](src/rm_rune/README.md)的识别与预测算法未改动，默认不启动。
 
 ## 一、项目结构
 
@@ -33,8 +47,7 @@
 └── rm_auto_replay (自动播放录包)
 ```
 
-视觉串口统一使用 `src/rm_hardware_driver/rm_serial_driver` 包，协议以
-[infantry_protocol.cpp](src/rm_hardware_driver/infantry_protocol.cpp) 为准。
+步兵串口的帧格式参考[原始协议](src/rm_hardware_driver/infantry_protocol.cpp)，当前解包逻辑以[包内实现](src/rm_hardware_driver/rm_serial_driver/src/protocol/infantry_protocol.cpp)为准。
 实际编译的文件、遥测消息类型和录包核对方式见[串口遥测对接](src/rm_hardware_driver/rm_serial_driver/串口遥测对接.md)。
 
 ## 二、环境配置
@@ -143,13 +156,38 @@ colcon build --symlink-install --parallel-workers 4
 Bash 使用 `source install/setup.bash`。以下以 Bash 为例：
 
 ```bash
-source install/setup.bash
+source install/setup.zsh
 ros2 launch rm_bringup bringup_SingleProcess.launch.py
 ```
 
-默认日志和内录视频路径为`qd2026-log/`
+默认日志和内录视频路径为`xz2027-log/`
 
 ## 四、自启动
+
+### systemd 自启（Pixi 环境，当前步兵使用）
+
+`tools/xz_vision.service` 开机后执行 `start_vision.sh`（`source install/setup.zsh` → 启动自瞄，不编译；改代码后需先手动 `pixi run build`），进程退出后 3 秒自动重启。
+
+安装（只需一次）：
+
+```bash
+sudo cp tools/xz_vision.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now xz_vision.service
+```
+
+自启与手动调试切换：
+
+```bash
+tools/vision_mode.sh manual   # 停止服务，释放相机和串口，进入手动调试（下次开机仍自启）
+tools/vision_mode.sh auto     # 调试完，重新启动自瞄服务
+tools/vision_mode.sh status   # 查看运行状态、是否开机自启
+tools/vision_mode.sh log      # 实时查看服务日志
+tools/vision_mode.sh disable  # 关闭开机自启（长期调试）
+tools/vision_mode.sh enable   # 恢复开机自启
+```
+
+> 服务运行时相机和串口被占用，手动 `ros2 launch` 或 `serial_link_check.py` 之前必须先 `manual`。
 
 ### Docker
 
@@ -202,7 +240,7 @@ systemctl status rm
 - 查看终端输出
 
 ```
-查看screen.output或qd2026-log下的日志
+查看screen.output或xz2027-log下的日志
 ```  
 
 - 关闭程序
@@ -238,13 +276,14 @@ limitations under the License.
 
 感谢以下开源项目：
 
-- [FYT2024_vision](https://github.com/CSU-FYT-Vision/FYT2024_vision) fyt2024是本项目的基础，提供了一套可参考的，规范、易用、高效的视觉算法框架
+- [QD_Vision2026](https://github.com/NOMANE-0/QD_Vision2026) 本项目的直接上游，提供装甲板识别、跟踪、反陀螺决策和弹道解算等实现
+- [FYT2024_vision](https://github.com/CSU-FYT-Vision/FYT2024_vision) 提供上游使用的 ROS 2 视觉框架
 - [北洋机甲2024视觉算法库](https://github.com/HHgzs/OpenRM-2024) 提供了三分法代码结构
 - [上海交通大学](https://github.com/julyfun/rm.cv.fans) 提供三分法代价计算的代码和双模型切换思路
 - [sp_vision_25](https://github.com/TongjiSuperPower/sp_vision_25) 提供 EKF 前哨战适配思路
 - [深圳大学](https://github.com/broalantaps/RobotDetectionModel) 提供神经网络模型
 
-## 更新日志
+## 上游更新日志（QD_Vision2026）
 
 - 移植上交提出的三分法求YAW
 - 加入录包功能
@@ -253,7 +292,7 @@ limitations under the License.
 - 加入平移模型
 - 改成同济的 EKF 并适配新前哨
 
-## 未来计划
+## 上游未来计划（原文保留，不代表本项目已实现）
 
 - [ ] fix:平移模型时打中一块 armor 会转到另一块 armor 打（原因是打中后装甲板灯灭了）
 - [ ] fix:马氏距离匹配没有设置允许通过阈值，只按最小的跟踪
@@ -291,7 +330,7 @@ rsync -rlptzvP --delete \
 --exclude='install/' \
 --exclude='log/' \
 --exclude='MvSDKLog/' \
---exclude='qd2026-log/' \
+--exclude='xz2027-log/' \
 --exclude='record/' \
 --exclude='rosbag/' \
 --exclude='watchdog/' \

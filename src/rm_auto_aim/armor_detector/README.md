@@ -1,49 +1,31 @@
 # armor_detector
 
-订阅相机参数及图像流进行装甲板的识别并解算三维位置，输出识别到的装甲板在输入frame下的三维位置 (一般是以相机光心为原点的相机坐标系)
+## xz::auto_aim::ArmorDetectorNode
 
-## qd::ArmorDetectorNode
+识别图像中的装甲板，利用角点和相机内参解算相机坐标系下的三维位姿。XZ_Vision2027 沿用 QD_Vision2026 的两条识别分支，默认使用 YOLOv5。改动集中在相机输入和推理设备初始化，没有更换网络或重新设计后处理。
 
-装甲板识别节点
+### 输入与输出
 
-### 发布话题 
+- [当前启动配置](../../rm_bringup/config/launch_params.yaml)为 `use_state_machine_camera: false`。节点订阅 `image_raw`（`sensor_msgs/msg/Image`）与 `camera_info`（`sensor_msgs/msg/CameraInfo`），内参未就绪时跳过当前图像。
+- [识别节点](src/armor_detector_node.cpp)将帧头、装甲板、图像和内参组成 `ArmorFrame`，经进程内状态机交给[解算节点](../armor_solver/README.md)，并发布 `armor_detector/camera_info`。`armor_detector/set_mode`（`rm_interfaces/srv/SetMode`）用于设置模式。
+- `debug: true` 时发布 `armor_detector/armors`（`rm_interfaces/msg/Armors`）。传统分支另有 `armor_detector/debug_lights`、`armor_detector/debug_armors`、`armor_detector/binary_img` 和 `armor_detector/number_img`。重投影图 `armor_solver/result_img` 由解算节点发布。
 
-*  `armor_detector/armors` (`rm_interfaces/msg/Armors`) - 识别到的装甲板信息
-*  `armor_detector/debug_lights` (`rm_interfaces/msg/DebugLights`) - Debug灯条信息
-*  `armor_detector/debug_armors` (`rm_interfaces/msg/DebugArmors`) - Debug装甲板信息
-*  `armor_solver/result_img` (`sensor_msgs/msg/Image`) - 解算后的重投影可视化图像
-*  `armor_detector/binary_img` (`sensor_msgs/msg/Image`) - 二值化图像
-*  `armor_detector/number_img` (`sensor_msgs/msg/Image`) - 数字识别roi
+### 相机与标定适配
 
-### 订阅话题
+上游默认从状态机直接取图，初始化近、远两路相机。当前由 `HikCameraNode` 只初始化 `camera_6mm` 这一路，原图与内参可以分别检查。当前关闭序列号匹配，[驱动](../../rm_utils/src/driver/HikCamera.cpp)会依次尝试设备，选择首个能打开的相机。[相机参数](../../rm_bringup/config/node_params/camera_driver_params.yaml)中，该路 `ReverseXY` 从 `false` 改为 `true`，曝光从 1000 µs 调整到 5000 µs，以适配安装方向和采集条件。
 
-*  `image_raw` (`sensor_msgs/msg/Image`) - 相机图像
-*  `camera_info` (`sensor_msgs/msg/CameraInfo`) - 相机参数
+[相机标定文件](../../rm_bringup/config/camera_info.yaml)更新了内参和畸变系数；`gimbal2camera.xyz` 的 z 分量从 −0.0603874 m 改为 +0.0603874 m，并启用了 `enable_dynamic_camera_tf`。前者影响 PnP，外参影响解算节点将结果变换至 `odom` 的过程。两路相机配置目前都指向这一份标定文件，文件中的 `camera_name` 为 `camera_8mm`，不能仅按配置名判断镜头或标定是否匹配。
 
-### 服务
+## YOLOv5（默认 `detector: yolo`）
 
-*  `armor_detector/set_mode` (`rm_interfaces/srv/SetMode`) - 设置模式
+[YOLOv5 检测器](src/yolov5_detector.cpp)使用 OpenVINO 加载 `model/IR/0526.xml` 和 `0526.bin`。输入图像等比缩放后放在 640 × 640 画布的左上角，其余区域填黑。网络输出四角点、置信度、颜色和类别。检测器按置信度和敌方颜色过滤候选，恢复原图角点，区分大小装甲板并进行非极大值抑制（NMS），再交给[位姿解算器](src/armor_pose_estimator.cpp)做 PnP。
 
-### 参数 
+- **沿用上游**：[识别参数](../../rm_bringup/config/node_params/armor_detector_params.yaml)中 `yolo.conf_threshold = 0.65`、`yolo.nms_threshold = 0.45`，模型和后处理不变。
+- **XZ 的设备适配**：`initYoloDetector()` 优先使用配置的 `GPU`。若构造检测器时抛出 `std::exception`，再用同一模型和参数在 CPU 上重试，避免因 GPU 不可用而直接退出。只在初始化时回退，不会在推理过程中切换设备，也不处理模型文件缺失。
 
-* `debug` (`bool`, default: false) - 是否开启调试模式
-* `classify_threshold` (`double`, default: 0.8) - 数字分类阈值
-* `ignore_class` (`vector<string>`, default: ["negativie"]) - 跳过的类别
-* `binary_thres` (`int`, default: 100) - 二值化阈值
-* `light.min_ratio` (`double`, default: 0.08) - 灯条最小长宽比
-* `light.max_ratio` (`double`, default: 0.4) - 灯条最大长宽比
-* `light.max_angle` (`double`, default: 40) - 灯条最大倾斜角度
-* `light.color_diff_thresh` (`int`, default: 25) - 灯条颜色差异阈值`
-* `armor.min_light_ratio` (`double`, default: 0.6) - 装甲板最小长宽比
-* `armor.min_small_center_distance` (`double`, default: 0.8) - 小装甲板最小中心距离长宽比
-* `armor.max_small_center_distance` (`double`, default: 3.2) - 小装甲板最大中心距离长宽比
-* `armor.min_large_center_distance` (`double`, default: 1.8) - 大装甲板最小中心距离长宽比
-* `armor.max_large_center_distance` (`double`, default: 6.4) - 大装甲板最大中心距离长宽比
-* `armor.max_angle` (`double`, default: 35.0) - 装甲板最大倾斜角度
+## TraditionalDetector（仅 `detector: tradition`）
 
-
-## Detector
-装甲板识别器
+相较上游，传统分支将 `binary_thres` 从 80 调到 180，以缩小参与灯条提取的亮区；将 `use_pca` 从 `false` 改为 `true`，用已有的 PCA 方法修正灯条端点。数字分类阈值 `classifier_threshold` 为 0.7，`ignore_classes` 为 `["negative"]`。**二值化和 PCA 不会作用于默认的 YOLOv5 检测结果。**
 
 ### preprocessImage
 预处理
@@ -59,7 +41,7 @@
 
 通过 findContours 得到轮廓，再通过 minAreaRect 获得最小外接矩形，对其进行长宽比和倾斜角度的判断，可以高效的筛除形状不满足的亮斑。
 
-判断灯条颜色这里采用了对轮廓内的的R/B值求和，判断两和的的大小的方法，若 `sum_r > sum_b` 则认为是红色灯条，反之则认为是蓝色灯条。
+对轮廓点的 R、B 分量分别求和。两者之差的绝对值除以轮廓点数，超过 `light.color_diff_thresh` 才判定颜色：`sum_r > sum_b` 为红色，否则为蓝色。未超过阈值时保留白色标记。
 
 | ![](docs/red.png) | ![](docs/blue.png) |
 | :---------------: | :----------------: |
@@ -70,10 +52,10 @@
 
 根据 `detect_color` 选择对应颜色的灯条进行两两配对，首先筛除掉两条灯条中间包含另一个灯条的情况，然后根据两灯条的长度之比、两灯条中心的距离、配对出装甲板的倾斜角度来筛选掉条件不满足的结果，得到形状符合装甲板特征的灯条配对。
 
-## NumberClassifier
+### NumberClassifier
 数字分类器
 
-### extractNumbers
+#### extractNumbers
 提取数字
 
 | ![](docs/num_raw.png) | ![](docs/num_warp.png) | ![](docs/num_roi.png) | ![](docs/num_bin.png) |
@@ -82,10 +64,10 @@
 
 将每条灯条上下的角点拉伸到装甲板的上下边缘作为待变换点，进行透视变换，再对变换后的图像取ROI。考虑到数字图案实质上就是黑色背景+白色图案，所以此处使用了大津法进行二值化。
 
-### Classify
+#### Classify
 分类
 
-我们使用LeNet-5网络结构进行数字分类，同时在训练过程中加入了大量的椒盐噪声，有利于提高暗环境下的识别准确率
+传统分支使用上游的 LeNet-5 网络进行数字分类。上游训练时加入了椒盐噪声，以适应暗光环境。
 
 网络结构：
 
@@ -95,7 +77,7 @@
 
 ![](docs/classify.png)
 
-## 角点矫正
+### 角点矫正
 
 在原版rm_vision中，使用旋转矩形的上顶点作为灯条角点，这种方法很受二值化图像的影响，当给不同的二值化阈值或者环境光照不均匀时，识别到的角点位置会发生变化，如图旋转矩形顶点1和2。这会导致角点实际坐标与types.hpp中定义的物体坐标不对应，影响到PnP的准确性。
 
@@ -103,11 +85,13 @@
 | :-------------------: | :--------------------: | :-------------------: | :-------------------: |
 |         旋转矩形顶点1          |       旋转矩形顶点2        |         PCA1         |        PCA2         |
 
-为了解决这个问题，我们使用PCA方法对灯条的角点进行矫正，先利用[主成分分析](https://docs.opencv.org/4.x/d1/dee/tutorial_introduction_to_pca.html)(Principal Component Analysis, PCA)方法获取灯条的对称轴，然后根据沿着对称轴方向寻找上下两个亮度变化最大的点（通常是图PCA2中那样的明暗交界处），作为灯条的角点。
+为了解决这个问题，传统分支使用 PCA 方法对灯条的角点进行矫正，先利用[主成分分析](https://docs.opencv.org/4.x/d1/dee/tutorial_introduction_to_pca.html)(Principal Component Analysis, PCA)方法获取灯条的对称轴，然后根据沿着对称轴方向寻找上下两个亮度变化最大的点（通常是图PCA2中那样的明暗交界处），作为灯条的角点。
 
 如图PCA1和PCA2所示，这种方法获得的角点在不同光照下表现出一致性，可以提高PnP的准确性。
 
-## BA优化
+## BA 优化（历史方案）
+
+当前未启用 BA。装甲板 yaw 由[解算节点](../armor_solver/README.md)使用三分法求解，以下为上游方案示意。
 
 ![](docs/BA.png)
 

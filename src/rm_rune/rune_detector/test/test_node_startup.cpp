@@ -14,7 +14,7 @@
 TEST(RuneDetectorNodeTest, NodeStartupTest)
 {
   rclcpp::NodeOptions options;
-  auto node = std::make_shared<qd::rune::RuneDetectorNode>(options);
+  auto node = std::make_shared<xz::rune::RuneDetectorNode>(options);
   node.reset();
 }
 

@@ -19,7 +19,7 @@
 #include <random>
 #include <set>
 
-namespace qd {
+namespace xz {
 
 template <int N_X, int N_Z, int P_NUM>
 // 粒子滤波器，目前实现的版本效率不高，可以考虑使用OpenMP等并行计算库进行优化
@@ -164,5 +164,5 @@ private:
   Particles particles_;
   Weights weights_;
 };
-}  // namespace qd
+}  // namespace xz
 #endif

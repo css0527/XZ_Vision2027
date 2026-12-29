@@ -14,7 +14,7 @@
 
 #include "rm_utils/heartbeat.hpp"
 
-namespace qd {
+namespace xz {
 HeartBeatPublisher::SharedPtr HeartBeatPublisher::create(rclcpp::Node *node) {
   return std::shared_ptr<HeartBeatPublisher>(new HeartBeatPublisher(node));
 }
@@ -40,4 +40,4 @@ void HeartBeatPublisher::publish() {
   }
 }
 
-}  // namespace qd
+}  // namespace xz

@@ -22,7 +22,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace qd {
+namespace xz {
 class PnPSolver {
 public:
   PnPSolver(const std::array<double, 9> &camera_matrix,
@@ -96,5 +96,5 @@ private:
   cv::Mat distortion_coefficients_;
   cv::SolvePnPMethod method_;
 };
-}  // namespace qd
+}  // namespace xz
 #endif  // RM_UTILS_PNP_SOLVER_HPP_

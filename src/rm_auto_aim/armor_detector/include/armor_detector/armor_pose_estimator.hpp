@@ -34,7 +34,7 @@
 #include "rm_interfaces/msg/armor.hpp"
 #include "rm_utils/math/pnp_solver.hpp"
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 class ArmorPoseEstimator {
 public:
     explicit ArmorPoseEstimator(sensor_msgs::msg::CameraInfo::SharedPtr camera_info);
@@ -71,5 +71,5 @@ private:
     // std::unique_ptr<BaSolver> ba_solver_;
     std::unique_ptr<PnPSolver> pnp_solver_;
 };
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 #endif // ARMOR_POSE_ESTIMATOR_HPP_

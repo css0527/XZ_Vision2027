@@ -22,7 +22,7 @@
 #include <image_transport/image_transport.hpp>
 #include <sensor_msgs/image_encodings.hpp>
 
-namespace qd::auto_aim {
+namespace xz::auto_aim {
 namespace {
     cv::Scalar makeDrawColor(int blue, int green, int red, bool is_rgb) {
         if (is_rgb) {
@@ -57,9 +57,9 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions& options):
     Node("armor_solver", options),
     solver_(nullptr),
     solveYawPnP_(nullptr),
-    state_machine_(qd::utils::VisionStateMachine::getInstance()) {
+    state_machine_(xz::utils::VisionStateMachine::getInstance()) {
     // Register logger
-    FYT_REGISTER_LOGGER("armor_solver", "qd2026-log", INFO);
+    FYT_REGISTER_LOGGER("armor_solver", "xz2027-log", INFO);
     FYT_INFO("armor_solver", "Starting ArmorSolverNode!");
 
     debug_mode_ = this->declare_parameter("debug", true);
@@ -425,7 +425,7 @@ void ArmorSolverNode::init_ArmorStateEKF() {
 void ArmorSolverNode::armorFrameWorkerLoop() {
     while (!should_stop_armor_frame_worker_.load()) {
         // 获得数据
-        qd::utils::ArmorFrame armor_frame;
+        xz::utils::ArmorFrame armor_frame;
         if (!state_machine_.waitAndPopLatestArmorFrame(armor_frame)) {
             continue;
         }
@@ -473,7 +473,7 @@ std::vector<rm_interfaces::msg::Armor> ArmorSolverNode::getReprojectedArmors() {
     }
 
     std::vector<rm_interfaces::msg::Armor> reprojected_armors;
-    const auto armor_poses = qd::utils::getArmorPosesFromState(
+    const auto armor_poses = xz::utils::getArmorPosesFromState(
         tracker_->target_state,
         armor_target_.armors_num,
         armor_target_.radius_list,
@@ -847,7 +847,7 @@ void ArmorSolverNode::publishMarkers(
         armors_marker_.action = visualization_msgs::msg::Marker::ADD;
         armors_marker_.scale.y = tracker_->tracked_armor.type == "small" ? 0.135 : 0.23;
         // Draw armors（由 rm_utils 根据状态量统一推导所有装甲板 xyz + yaw）
-        const auto armor_poses = qd::utils::getArmorPosesFromState(
+        const auto armor_poses = xz::utils::getArmorPosesFromState(
             tracker_->target_state,
             target_msg.armors_num,
             target_msg.radius_list,
@@ -1027,11 +1027,11 @@ void ArmorSolverNode::serialCallback(
     }
 }
 
-} // namespace qd::auto_aim
+} // namespace xz::auto_aim
 
 #include "rclcpp_components/register_node_macro.hpp"
 
 // Register the component with class_loader.
 // This acts as a sort of entry point, allowing the component to be discoverable
 // when its library is being loaded into a running process.
-RCLCPP_COMPONENTS_REGISTER_NODE(qd::auto_aim::ArmorSolverNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(xz::auto_aim::ArmorSolverNode)

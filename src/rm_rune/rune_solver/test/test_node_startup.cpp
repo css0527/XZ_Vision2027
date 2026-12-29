@@ -26,7 +26,7 @@
 TEST(RuneSolverrNodeTest, NodeStartupTest)
 {
   rclcpp::NodeOptions options;
-  auto node = std::make_shared<qd::rune::RuneSolverNode>(options);
+  auto node = std::make_shared<xz::rune::RuneSolverNode>(options);
   node.reset();
 }
 

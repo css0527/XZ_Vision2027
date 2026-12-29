@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace qd::utils {
+namespace xz::utils {
 
 class TimeSynchronizer {
 public:
@@ -118,6 +118,6 @@ private:
     uint64_t raw_mcu_time_accumulator_;
 };
 
-} // namespace qd::utils
+} // namespace xz::utils
 
 #endif // QD_UTILS_TIME_SYNCHRONIZER_HPP_

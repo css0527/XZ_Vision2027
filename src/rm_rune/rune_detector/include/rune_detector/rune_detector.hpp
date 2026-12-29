@@ -34,7 +34,7 @@
 // project
 #include "rune_detector/types.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 struct GridAndStride {
   int grid0;
   int grid1;
@@ -89,5 +89,5 @@ private:
   std::unique_ptr<ov::Core> ov_core_;
   std::unique_ptr<ov::CompiledModel> compiled_model_;
 };
-}  // namespace qd::rune
+}  // namespace xz::rune
 #endif  // RUNE_DETECTOR_RUNE_DETECTOR_HPP_

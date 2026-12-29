@@ -24,7 +24,7 @@
 // project
 #include "rune_solver/types.hpp"
 
-namespace qd::rune {
+namespace xz::rune {
 
 class CurveFitter {
 public:
@@ -115,5 +115,5 @@ private:
     const double mov_;
   };
 };
-}  //namespace qd::rune
+}  //namespace xz::rune
 #endif  // RUNE_SOLVER_CURVE_FITTER_HPP_
