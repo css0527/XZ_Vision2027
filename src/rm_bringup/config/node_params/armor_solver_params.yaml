@@ -50,7 +50,7 @@
       # max_orientation_angle 是击打装甲板最大角度
       # 以下的 angle 为角度制
       top0:
-        max_out_error: 0.7
+        max_out_error: 1.0
         max_orientation_angle: 40.0   # 跟随当前板的最大偏转角，代码里锁定板还会再放宽 15°
       top1:
         activate_threshold: 90.0  # 角速度达到该值时提升到1级
@@ -58,14 +58,14 @@
         max_out_error: 0.7
         max_orientation_angle: 30.0
       top2:
-        activate_threshold: 150.0 # 角速度达到该值时提升到2级（原 500，云台追板跟不上，提前改为等板）
-        deactivate_threshold: 120.0 # 角速度低于该值时降到1级（原 450）
+        activate_threshold: 120.0 # yaw 角速度达到该值时提升到2级，进入等板模式（150°/s 附近的陀螺也进等板）
+        deactivate_threshold: 90.0 # 角速度低于该值时降到1级（低于 top1 的激活阈值，避免抖动切换）
         max_out_error: 1.8
         max_orientation_angle: 0.0
-        # timing_error: 1.0  # 等板开火时机窗口：子弹到达时装甲板离瞄准点的允许误差率，越小越准但发弹越少
+        timing_error: 1.0  # 等板开火时机窗口：子弹到达时装甲板离瞄准点的允许误差率，越小越准但发弹越少
       # ["距离下限, 距离上限, 高度下限, 高度上限, pitch轴补偿值，yaw轴补偿值"]
       # 目标相对于odom
       angle_offset: [
-        "0.0 6.0 -1.0 1.0 5.0 -0.5",
+        "0.0 6.0 -1.0 1.0 5.0 1.0",
 
       ]

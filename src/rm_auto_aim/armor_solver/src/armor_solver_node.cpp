@@ -168,15 +168,13 @@ ArmorSolverNode::~ArmorSolverNode() {
 
 /**
  * @brief 定时回调，保证发给电控的消息连贯
- * 
+ * @note 未处于自瞄模式或解算器尚未就绪时同样按 250Hz 下发无目标指令
+ *       （distance=-1、fire_advice=false），让电控忽略姿态并清除残留的开火建议。
  */
 void ArmorSolverNode::timerCallback() {
     enable_ = state_machine_.shouldDetect();
-    if (!enable_) {
-        return;
-    }
 
-    // Init message
+    // Init message：无目标/未使能时也下发，电控收到 distance<0 会清除开火建议
     rm_interfaces::msg::GimbalCmd control_msg;
     control_msg.yaw_diff = 0;
     control_msg.pitch_diff = 0;
@@ -186,8 +184,16 @@ void ArmorSolverNode::timerCallback() {
     control_msg.fire_advice = false;
     control_msg.id = "0";
 
+    if (!enable_) {
+        gimbal_pub_->publish(std::make_unique<rm_interfaces::msg::GimbalCmd>(std::move(control_msg))
+        );
+        return;
+    }
+
     std::lock_guard<std::mutex> lock(solver_state_mutex_);
     if (solver_ == nullptr) {
+        gimbal_pub_->publish(std::make_unique<rm_interfaces::msg::GimbalCmd>(std::move(control_msg))
+        );
         return;
     }
 

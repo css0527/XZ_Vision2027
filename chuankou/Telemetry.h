@@ -13,7 +13,7 @@
 //   [10..11] current_hp  uint16，当前血量，低字节在前
 //   [12]     game_progress 比赛阶段原始值（不重新编号）
 //   [13]     hurt_type     受伤类型原始值（不重新编号）
-//   [14]     0x00        保留
+//   [14]     0x00        保留；仅收到诊断帧后短时回显序号和测试位
 //   [15]     0x88        上行帧尾
 //
 // 注意：电控上行不预先转弧度、不预先对 pitch 取反（那是视觉端生成 TF 时的转换）。
@@ -36,7 +36,7 @@
 #define TELEMETRY_OFF_HP             10U   /* uint16 当前血量，小端 */
 #define TELEMETRY_OFF_GAME_PROGRESS  12U   /* uint8  比赛阶段原始值 */
 #define TELEMETRY_OFF_HURT_TYPE      13U   /* uint8  受伤类型原始值 */
-#define TELEMETRY_OFF_RESERVED       14U   /* uint8  保留，固定 0x00 */
+#define TELEMETRY_OFF_RESERVED       14U   /* uint8  正常为 0，诊断回执见下文 */
 
 /* 本机颜色/状态 [1] */
 typedef enum
@@ -87,13 +87,17 @@ void Telemetry_SelfTest_Sample(uint8_t frame[TELEMETRY_FRAME_LEN]);
 
 /* ==================== 下行（视觉 -> 电控） ====================
  * 16 字节，0xFF 开头、0x0D 结尾；[1] 是功能码（不是颜色）。
- * 已知码：0xED = 底盘导航数据。未知功能码只记录、丢弃，不触发动作。 */
+ * 0xEC 自瞄、0xED 底盘导航、0xD2 隔离接收测试。未知码只记录、不触发动作。 */
 #define TELEMETRY_DOWNLINK_SOF         0xFFU
 #define TELEMETRY_DOWNLINK_EOF         0x0DU
 #define TELEMETRY_DOWNLINK_OFF_FUNC    1U    /* 下行功能码 */
 #define TELEMETRY_DOWNLINK_OFF_PAYLOAD 2U    /* 载荷 [2..14]，共 13 字节 */
 
 #define TELEMETRY_FUNC_CHASSIS_NAV     0xEDU /* 底盘导航数据 */
+
+/* 接收诊断：测试位 [2] 为 0/1，[3..6] 为 "TEST"，[7] 为 1..127 的序号。
+ * 不更新任何控制指令。上行 [14] 在 100 ms 内回显 (序号 << 1) | 解析出的测试位。 */
+#define TELEMETRY_FUNC_RX_TEST         0xD2U
 
 typedef struct
 {
@@ -127,7 +131,8 @@ extern Telemetry_ChassisNav_Typedef Telemetry_ChassisNav;
 
 /* ==================== 视觉自瞄指令（下行 0xEC 解析结果） ====================
  * [2] fire；[3..6] pitch float °；[7..10] yaw float °；[11..14] distance float m。
- * 无目标时视觉以 250Hz 发 pitch=0/yaw=0/distance=-1：distance<0 必须忽略，勿拉云台到 0°。 */
+ * 无目标时视觉以 250Hz 发 pitch=0/yaw=0/distance=-1：distance<0 必须忽略，勿拉云台到 0°。
+ * pitch/yaw/distance 出现 NaN/Inf 时同样按无目标处理，只清除 fire、不更新姿态。 */
 #define TELEMETRY_FUNC_AUTO_AIM     0xECU
 
 typedef struct

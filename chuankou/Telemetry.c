@@ -10,7 +10,7 @@
 //   [10..11] hp          uint16，当前血量，低字节在前
 //   [12]     game_progress 比赛阶段原始值
 //   [13]     hurt_type     受伤类型原始值
-//   [14]     0x00        保留
+//   [14]     0x00        保留，接收诊断期间短时回显测试结果
 //   [15]     0x88        帧尾
 //
 // 数据来源（可在 Telemetry_Update 里按需更换）：
@@ -24,6 +24,7 @@
 //
 
 #include "Telemetry.h"
+#include <math.h>
 #include <string.h>
 
 #include "Gimbal.h"
@@ -49,6 +50,8 @@ Telemetry_ChassisNav_Typedef Telemetry_ChassisNav;
 Telemetry_AutoAim_Typedef Telemetry_AutoAim;
 static uint8_t s_rx_buf[TELEMETRY_FRAME_LEN];   /* 下行组帧缓冲 */
 static uint8_t s_rx_count = 0u;                 /* 已收字节数（0 = 等帧头 0xFF） */
+static volatile uint8_t s_test_ack;
+static volatile uint32_t s_test_tick_ms;
 
 /* ===== UART7（视觉物理 TTL，PE7/PE8，115200 8N1）DMA 收发缓冲 ===== */
 #define TELEMETRY_RX_BUF_SIZE   64u
@@ -107,6 +110,7 @@ void Telemetry_Init(void)
 
     /* 下行接收复位 */
     s_rx_count = 0u;
+    s_test_ack = 0u;
     memset(&Telemetry_Downlink, 0, sizeof(Telemetry_Downlink));
     memset(&Telemetry_ChassisNav, 0, sizeof(Telemetry_ChassisNav));
     memset(&Telemetry_AutoAim, 0, sizeof(Telemetry_AutoAim));
@@ -173,6 +177,10 @@ void Telemetry_Update(void)
 
     uint8_t frame[TELEMETRY_FRAME_LEN];
     Telemetry_Build_Frame(frame, &Telemetry_Info);
+    if (s_test_ack != 0u && (uint32_t)(HAL_GetTick() - s_test_tick_ms) < 100u)
+    {
+        frame[TELEMETRY_OFF_RESERVED] = s_test_ack;
+    }
     (void)Telemetry_Transmit(frame);
 }
 
@@ -214,13 +222,13 @@ static void Telemetry_ChassisNav_Parse(const uint8_t frame[TELEMETRY_FRAME_LEN])
     Telemetry_ChassisNav.updated = 1u;
 }
 
-/* 解析 0xEC 自瞄指令：
- *   [2]      fire    1 = 建议开火
- *   [3..6]   pitch   float °  目标绝对俯仰角
- *   [7..10]  yaw     float °  目标绝对航向角
- *   [11..14] distance float m 目标距离
- * 无目标帧 distance<0：整帧忽略，绝不能用 pitch=0/yaw=0 拉云台到 0°。 */
-static void Telemetry_AutoAim_Parse(const uint8_t frame[TELEMETRY_FRAME_LEN])
+/**
+ * @brief 解码自瞄载荷；无目标时仅清除建议位，不覆盖原有姿态。
+ * @param frame 已组好的 16 字节下行帧。
+ * @param out 解析结果。诊断帧必须使用独立的临时对象。
+ */
+static void Telemetry_AutoAim_Parse(const uint8_t frame[TELEMETRY_FRAME_LEN],
+                                    Telemetry_AutoAim_Typedef* out)
 {
     float pitch, yaw, distance;
 
@@ -228,17 +236,39 @@ static void Telemetry_AutoAim_Parse(const uint8_t frame[TELEMETRY_FRAME_LEN])
     memcpy(&yaw,      &frame[7],  sizeof(float));
     memcpy(&distance, &frame[11], sizeof(float));
 
-    if (distance < 0.0f) return;   /* 无目标：忽略，不更新 */
+    if (!isfinite(pitch) || !isfinite(yaw) || !isfinite(distance) || distance < 0.0f)
+    {
+        /* 无目标或非法数值（NaN/Inf）：整帧忽略，并清掉 fire，避免残留"建议开火"导致误打 */
+        out->fire = 0u;
+        return;
+    }
 
-    Telemetry_AutoAim.fire      = frame[2];
-    Telemetry_AutoAim.pitch_deg = pitch;
-    Telemetry_AutoAim.yaw_deg   = yaw;
-    Telemetry_AutoAim.distance  = distance;
-    Telemetry_AutoAim.updated   = 1u;
+    out->fire      = frame[2];
+    out->pitch_deg = pitch;
+    out->yaw_deg   = yaw;
+    out->distance  = distance;
+    out->updated   = 1u;
 }
 
 static void Telemetry_Downlink_Accept(const uint8_t frame[TELEMETRY_FRAME_LEN])
 {
+    /* 在写入通用下行缓存之前分流，确保诊断数据不会被任何控制任务消费。 */
+    if (frame[TELEMETRY_DOWNLINK_OFF_FUNC] == TELEMETRY_FUNC_RX_TEST)
+    {
+        if (frame[2] <= 1u && memcmp(&frame[3], "TEST", 4u) == 0
+            && frame[7] > 0u && frame[7] <= 127u)
+        {
+            Telemetry_AutoAim_Typedef sample = {0};
+            Telemetry_AutoAim_Parse(frame, &sample);
+            if (sample.updated != 0u)
+            {
+                s_test_tick_ms = HAL_GetTick();
+                s_test_ack = (uint8_t)((frame[7] << 1) | sample.fire);
+            }
+        }
+        return;
+    }
+
     Telemetry_Downlink.function_code = frame[TELEMETRY_DOWNLINK_OFF_FUNC];
     memcpy(Telemetry_Downlink.raw, frame, TELEMETRY_FRAME_LEN);
     Telemetry_Downlink.updated = 1u;
@@ -250,7 +280,7 @@ static void Telemetry_Downlink_Accept(const uint8_t frame[TELEMETRY_FRAME_LEN])
         break;
 
     case TELEMETRY_FUNC_AUTO_AIM:      /* 0xEC 自瞄指令 */
-        Telemetry_AutoAim_Parse(frame);
+        Telemetry_AutoAim_Parse(frame, &Telemetry_AutoAim);
         break;
 
     default:

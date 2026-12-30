@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """视觉-电控串口联通检查：接收并解析电控上行遥测帧，可选发送下行探测帧。
 
-上行（电控->视觉）16 字节：0x78 | color | pitch f32 | yaw f32 | hp u16 | progress | hurt | 0x00 | 0x88
+上行（电控->视觉）16 字节：0x78 | color | pitch f32 | yaw f32 | hp u16 | progress | hurt | 保留/回执 | 0x88
 下行（视觉->电控）16 字节：0xFF | func | 13 字节载荷 | 0x0D
-只依赖 Python 标准库（termios），不需要 pyserial。
+不需要 pyserial；--rx-test 另需系统命令 fuser 检查串口占用。
 """
 
 import argparse
+import fcntl
 import glob
 import os
+import secrets
 import struct
+import subprocess
 import sys
 import termios
 import time
@@ -23,9 +26,15 @@ BAUD = {9600: termios.B9600, 115200: termios.B115200, 230400: termios.B230400,
         460800: termios.B460800, 921600: termios.B921600}
 
 
-def open_port(path, baud):
+def open_port(path, baud, *, exclusive=False):
     """以 8N1、无流控、原始模式打开串口，返回文件描述符。"""
     fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    if exclusive:
+        try:
+            fcntl.ioctl(fd, termios.TIOCEXCL)
+        except OSError:
+            os.close(fd)
+            raise
     attr = termios.tcgetattr(fd)
     attr[0] = 0                                                # iflag：关闭软件流控和字符转换
     attr[1] = 0                                                # oflag：原始输出
@@ -79,6 +88,48 @@ def extract_frames(buf):
 
 def fmt(frame):
     return ' '.join(f'{b:02X}' for b in frame)
+
+
+def rx_test(path, baud):
+    """专用诊断帧逐次验证测试位 0→1→0；只有三个不同序号均收到匹配回执才通过。"""
+    path = os.path.realpath(path)
+    busy = subprocess.run(['fuser', path], capture_output=True, text=True)
+    if busy.returncode != 1 or busy.stderr.strip():
+        print(f'串口已被占用或无法确认空闲，取消测试：{busy.stdout} {busy.stderr}')
+        return 1
+
+    fd = open_port(path, baud, exclusive=True)
+    try:
+        buf = bytearray()
+        first_seq = 1 + secrets.randbelow(125)
+        for seq, bit in enumerate((0, 1, 0), first_seq):
+            # 专用功能码，只向局部对象解码，不发送自瞄或底盘指令。
+            frame = struct.pack('<BBB4sB7xB', DOWN_SOF, 0xD2, bit, b'TEST', seq, DOWN_EOF)
+            expected = (seq << 1) | bit
+            deadline = time.monotonic() + 1.0
+            next_send = 0.0
+            while time.monotonic() < deadline:
+                now = time.monotonic()
+                if now >= next_send:
+                    if os.write(fd, frame) != FRAME_LEN:
+                        raise OSError('诊断帧写入不完整')
+                    next_send = now + 0.1
+                try:
+                    buf += os.read(fd, 4096)
+                except BlockingIOError:
+                    pass
+                frames, _, buf = extract_frames(buf)
+                if any(decode_uplink(f)['reserved'] == expected for f in frames):
+                    print(f'收到电控回执：序号={seq} 测试位={bit}')
+                    break
+                time.sleep(0.002)
+            else:
+                print(f'未收到匹配回执：序号={seq} 测试位={bit}，请确认电控已更新诊断固件')
+                return 1
+    finally:
+        os.close(fd)
+    print('接收测试通过：0 → 1 → 0（仅验证诊断帧往返与载荷解析，不执行控制）')
+    return 0
 
 
 def check_port(path, args):
@@ -253,8 +304,21 @@ def main():
     parser.add_argument('--loopback', action='store_true',
                         help='回环自检：先把 USB 转 TTL 的 TXD 和 RXD 短接（断开电控）')
     parser.add_argument('--selftest', action='store_true', help='只做离线解码自测')
+    parser.add_argument('--rx-test', action='store_true',
+                        help='独占指定串口，使用 0xD2 诊断帧验证电控回执，不发送控制指令')
     args = parser.parse_args()
 
+    if args.rx_test:
+        if not args.port or len(args.port) != 1:
+            parser.error('--rx-test 需要用 -p 明确指定一个空闲串口')
+        if (args.send or args.aim_test is not None or args.aim_pitch or args.loopback
+                or args.selftest or args.tx_port or args.func):
+            parser.error('--rx-test 不能与其他测试模式或自定义功能码混用')
+        try:
+            return rx_test(args.port[0], args.baud)
+        except OSError as exc:
+            print(f'接收测试失败：{exc}')
+            return 1
     if args.selftest:
         return selftest()
     if args.loopback:

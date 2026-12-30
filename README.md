@@ -59,8 +59,8 @@ ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="2bdf", MODE="0666", GROUP="pl
 EOF
 # 串口 udev 规则
 sudo tee /etc/udev/rules.d/rm_usb.rules >/dev/null <<'EOF'
-KERNEL=="ttyUSB*", MODE:="0777", SYMLINK+="rm_usb0"
-KERNEL=="ttyACM*", MODE:="0777", SYMLINK+="rm_usb0"
+KERNEL=="ttyUSB*", MODE:="0777", SYMLINK+="rm_usb1"
+KERNEL=="ttyACM*", MODE:="0777", SYMLINK+="rm_usb1"
 EOF
 # 重新加载 udev 规则
 sudo udevadm control --reload-rules

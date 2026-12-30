@@ -167,6 +167,23 @@ rm_interfaces::msg::GimbalCmd Solver::solve(
     rm_interfaces::msg::GimbalCmd gimbal_cmd;
     gimbal_cmd.header = target.header;
     gimbal_cmd.id = target.id;
+
+    // 没有有效瞄准点（IDLE 或数值异常）时按无目标下发：
+    // distance=-1 让电控忽略姿态并清除开火建议，不能把 0° 瞄准点误当成有效目标
+    if (target_aim.shoot == ShootMode::IDLE
+        || !std::isfinite(target_aim.aim_ypd.yaw)
+        || !std::isfinite(target_aim.aim_ypd.pitch)
+        || !std::isfinite(target_aim.aim_ypd.distance)
+        || target_aim.aim_ypd.distance < 0.0)
+    {
+        gimbal_cmd.yaw = 0.0;
+        gimbal_cmd.pitch = 0.0;
+        gimbal_cmd.distance = -1.0;
+        gimbal_cmd.fire_advice = false;
+        gimbal_cmd.bullet_speed = get_bullet_speed();
+        return gimbal_cmd;
+    }
+
     auto send_ypd = target_aim.aim_ypd;
     auto send_ypd_v = target_aim.aim_ypd_v;
     gimbal_cmd.yaw =
@@ -346,6 +363,19 @@ ShootState Solver::get_aim(const RosTarget& target_msg, const Eigen::Vector3d& g
         allow_indirect,
         gimbal_rpy
     );
+
+    // 当前没有可直击的装甲板且不允许切板（top0）时 state_vec_to_aim 返回 IDLE，
+    // 此时 aim_ypd 没有有效瞄准点，必须直接返回，不能拿零值继续算开火建议
+    if (target_aim.shoot == ShootMode::IDLE
+        || !std::isfinite(target_aim.aim_ypd.yaw)
+        || !std::isfinite(target_aim.aim_ypd.pitch)
+        || !std::isfinite(target_aim.aim_ypd.distance)
+        || target_aim.aim_ypd.distance < 0.0)
+    {
+        target_aim.shoot = ShootMode::IDLE;
+        target_aim.aim_ypd = YpdCoord { 0.0, 0.0, -1.0 };
+        return target_aim;
+    }
 
     // 这里比上面的多加了个开火延迟，其他没区别
     std::vector<State> command_hit_state_vec {};
@@ -628,6 +658,10 @@ std::pair<YpdCoord, State> Solver::choose_indirect_aim(
 ) {
     // 角速度 v-yaw
     const double w = indirect_state_vec[0][7];
+    // 目标几乎不转时无法估算“等板”时间，|w| 过小会除零产生 inf/NaN
+    if (std::abs(w) < 1e-6) {
+        return { YpdCoord { 0.0, 0.0, -1.0 }, indirect_state_vec[0] };
+    }
     // 等待装甲板的角度yaw，向哪个方向等待
     const double zn_to_wait = w > 0.0 ? -max_orientation_angle_ : +max_orientation_angle_;
     // 目标装甲板进入 max_orientation_angle 范围所需角度
@@ -702,7 +736,14 @@ ShootState Solver::state_vec_to_aim(
         if (!allow_indirect) {
             //debug
             FYT_DEBUG("armor_solver", "no direct armor, no indirect allowed, idle");
-            return ShootState { 0.0, 0.0, -1.0, ShootMode::IDLE, State {} };
+            // 无目标指令：aim_ypd.distance=-1，调用方据此不再计算开火建议
+            ShootState idle {};
+            idle.distance = -1.0;
+            idle.shoot = ShootMode::IDLE;
+            idle.state = State::Zero();
+            idle.aim_ypd = YpdCoord { 0.0, 0.0, -1.0 };
+            idle.aim_ypd_v = YpdCoord { 0.0, 0.0, 0.0 };
+            return idle;
         }
 
         target_ypd_and_state =
@@ -804,6 +845,15 @@ ShootMode Solver::isSuggestFire(
     const double& yaw_inclined,
     const double& pitch_inclined
 ) {
+    // NaN/Inf 参与比较恒为 false，会被 aim_error_exceeded 误判为“未超出误差”，这里先拒绝
+    if (!std::isfinite(real_ypd.yaw) || !std::isfinite(real_ypd.pitch)
+        || !std::isfinite(real_ypd.distance) || !std::isfinite(ideal_ypd.yaw)
+        || !std::isfinite(ideal_ypd.pitch) || !std::isfinite(ideal_ypd.distance)
+        || real_ypd.distance < 0.0 || ideal_ypd.distance < 0.0)
+    {
+        return ShootMode::TRACKING;
+    }
+
     if (aim_error_exceeded(real_ypd, gimbal_rpy, error_rate, yaw_inclined, pitch_inclined)
         && aim_error_exceeded(
             real_ypd,

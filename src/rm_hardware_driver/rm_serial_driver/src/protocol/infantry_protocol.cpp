@@ -15,6 +15,8 @@
 
 #include "rm_serial_driver/protocol/infantry_protocol.hpp"
 
+#include <cmath>
+
 namespace fyt::serial_driver::protocol {
 ProtocolInfantry::ProtocolInfantry(std::string_view port_name, bool enable_data_print) {
   auto uart_transporter = std::make_shared<UartTransporter>(std::string(port_name));
@@ -27,13 +29,22 @@ ProtocolInfantry::ProtocolInfantry(std::string_view port_name, bool enable_data_
 /******************************/
 //自瞄发送   //帧头：0xff 帧尾：0x0d 数据长度：16字节
 void ProtocolInfantry::send(const rm_interfaces::msg::GimbalCmd &data) {
+  // 下行兜底：数值异常或 distance<=0 时按无目标发送（distance=-1）并强制 fire=0，
+  // 避免把 NaN 或“distance=0 却建议开火”的载荷发给电控
+  const float pitch = static_cast<float>(data.pitch);
+  const float yaw = static_cast<float>(data.yaw);
+  const float distance = static_cast<float>(data.distance);
+  const bool target_valid = std::isfinite(pitch) && std::isfinite(yaw)
+    && std::isfinite(distance) && distance > 0.0F;
+  const bool fire_advice = target_valid && data.fire_advice;
+
   packet_.loadData<unsigned char>(0xec, 1); //1
   // std::cout <<"pitch:  "  << data.pitch << "\n";
   // std::cout <<"yaw:    "  << data.yaw << "\n";
-  packet_.loadData<unsigned char>(data.fire_advice ? FireState::Fire : FireState::NotFire, 2);//2
-  packet_.loadData<float>(static_cast<float>(data.pitch), 3); //3-6
-  packet_.loadData<float>(static_cast<float>(data.yaw), 7);//7-10
-  packet_.loadData<float>(static_cast<float>(data.distance), 11);//11-14
+  packet_.loadData<unsigned char>(fire_advice ? FireState::Fire : FireState::NotFire, 2);//2
+  packet_.loadData<float>(target_valid ? pitch : 0.0F, 3); //3-6
+  packet_.loadData<float>(target_valid ? yaw : 0.0F, 7);//7-10
+  packet_.loadData<float>(target_valid ? distance : -1.0F, 11);//11-14
   // // chassis control
   // // linear x
   // packet_.loadData<float>(0, 16);

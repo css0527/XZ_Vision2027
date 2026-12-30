@@ -46,7 +46,7 @@ void SerialDriverNode::init() {
   FYT_INFO("serial_driver", "Initializing SerialDriverNode!");
   // Init
   target_frame_ = this->declare_parameter("target_frame", "gimbal");
-  std::string port_name = this->declare_parameter("port_name", "/dev/ttyUSB0");
+  std::string port_name = this->declare_parameter("port_name", "/dev/ttyUSB1");
   std::string protocol_type = this->declare_parameter("protocol", "sentry");
   bool enable_data_print = this->declare_parameter("enable_data_print", false);
   // 敌方颜色由配置文件指定，覆盖电控上行的颜色字段

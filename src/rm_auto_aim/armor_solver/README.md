@@ -39,8 +39,12 @@ $$
 | :--- | :--- |
 | 有新帧，但没有匹配到目标（沿用上游） | 跟踪器按帧间隔 `dt` 将 `tracker.lost_time_thres` 换算为丢帧阈值。由 `TRACKING` 进入 `TEMP_LOST` 时仍允许短时预测，持续丢失则进入 `LOST`。 |
 | 不再收到新帧（XZ 新增） | 丢帧计数无法推进。[`timerCallback()`](src/armor_solver_node.cpp) 每 4 ms 独立检查当前时间与目标帧时间戳之差。超过同一个阈值（0.3 s）后，不再用旧目标解算。 |
+| 无有效瞄准点（XZ 新增） | `top0` 没有朝向允许范围内的装甲板时解算返回 `IDLE`。`IDLE`、数值非有限或 `distance < 0` 一律按无目标下发（`distance = -1`、`fire_advice = false`），不再计算开火建议；等板预测在 `\|w\| < 1e-6` 时也按无目标处理，避免除零。 |
+| 未处于自瞄模式 / 解算器未就绪（XZ 新增） | `timerCallback()` 同样按 250 Hz 发布无目标指令，电控收到 `distance < 0` 会清除残留的开火建议。 |
 
 超时后，定时器继续发布无目标指令：`distance = -1`、`id = "0"`、`pitch = yaw = 0`、`fire_advice = false`。这与等板时保留瞄准点不同，也不会在定时器里强制重置 EKF。
+
+视觉端在[步兵协议](../../rm_hardware_driver/rm_serial_driver/src/protocol/infantry_protocol.cpp)发送前再做一层兜底：`pitch/yaw/distance` 出现非有限值或 `distance <= 0` 时按 `distance = -1`、`fire = 0` 发送；电控侧 `Telemetry_AutoAim_Parse` 同样拒收非有限值，只清除 `fire`、不更新姿态。
 
 ## 三、参数适配
 
